@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 480" width="1280" height="480" role="img" aria-labelledby="flow-title flow-desc">
-  <title id="flow-title">Agency 专家团队消息路由、防误触门禁与派发决策流</title>
-  <desc id="flow-desc">展示从消息进入 session.beforeSend 到防循环守卫、单会话开关、单泛词与元问题过滤、55% 置信度阈值判定及三级目标 Bot 解析的决策链。</desc>
+  <title id="flow-title">Agency Agents Message Routing, False-Positive Guards, and Dispatch Pipeline</title>
+  <desc id="flow-desc">Illustrates the decision pipeline from session.beforeSend entry through recursion loop guards, per-session toggles, generic meta-word suppression, 55% minimum confidence gating, and three-tier target Bot resolution.</desc>
   <defs>
     <radialGradient id="flow-bg" cx="50%" cy="15%" r="85%">
       <stop offset="0%" stop-color="#1c1e28"/>
@@ -29,75 +29,75 @@
 
   <!-- Header -->
   <rect x="36" y="26" width="6" height="36" rx="3" fill="url(#flow-accent)"/>
-  <text x="54" y="44" fill="#f3f4f6" font-size="20" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">消息分诊、防误触过滤与三级目标 Bot 派发流水线</text>
-  <text x="54" y="63" fill="#8c92a1" font-size="12" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">v0.1.3 防误触升级：单泛词与 @ag-director 元讨论自动拦截（&lt;= 20%）· 默认路由置信度阈值 55% · 显式触发仅限 /agency* 与 284 位已解析专家</text>
+  <text x="54" y="44" fill="#f3f4f6" font-size="20" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Message Triage, False-Positive Guards &amp; 3-Tier Bot Dispatch Pipeline</text>
+  <text x="54" y="63" fill="#8c92a1" font-size="11.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">v0.1.3 Anti-False-Positive Tuning: Generic meta-words &amp; @ag-director mentions capped &lt;= 20% · Default threshold 55% · Explicit triggers limited to /agency* &amp; 284 roles</text>
   <rect x="1062" y="29" width="182" height="28" rx="8" fill="#1c1e27" stroke="#3b281c"/>
   <text x="1153" y="47" text-anchor="middle" fill="#ffb37a" font-size="12" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">&lt; 5 ms local pipeline</text>
 
   <!-- Stage 1 -->
   <rect x="36" y="96" width="212" height="224" rx="14" fill="#14161e" stroke="#252834" stroke-width="1.5"/>
   <text x="52" y="124" fill="#ffb37a" font-size="12" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">STEP 01 · ORIGIN</text>
-  <text x="52" y="146" fill="#f3f4f6" font-size="14.5" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">会话来源与防循环</text>
+  <text x="52" y="146" fill="#f3f4f6" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Session Origin &amp; Guard</text>
   <rect x="52" y="162" width="180" height="62" rx="10" fill="#171922" stroke="#2c2f3b"/>
-  <text x="64" y="184" fill="#d1d5db" font-size="11.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">bot_work / 专家 bot_main</text>
-  <text x="64" y="204" fill="#7fb9f2" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">→ 直连执行（防递归死循环）</text>
+  <text x="64" y="184" fill="#d1d5db" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">bot_work / role bot_main</text>
+  <text x="64" y="204" fill="#7fb9f2" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">→ DIRECT (loop guard)</text>
   <rect x="52" y="236" width="180" height="68" rx="10" fill="#171922" stroke="#2c2f3b"/>
-  <text x="64" y="258" fill="#d1d5db" font-size="11.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">普通会话 (origin = user)</text>
-  <text x="64" y="276" fill="#8c92a1" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">或 @ag-director 主对话</text>
-  <text x="64" y="294" fill="#5fd68a" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">→ 进入三级开关检查</text>
+  <text x="64" y="258" fill="#d1d5db" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">User chat (origin = user)</text>
+  <text x="64" y="276" fill="#8c92a1" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">or @ag-director main chat</text>
+  <text x="64" y="294" fill="#5fd68a" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">→ Enter 3-tier gate</text>
 
   <!-- Stage 2 -->
   <rect x="276" y="96" width="224" height="224" rx="14" fill="#14161e" stroke="#252834" stroke-width="1.5"/>
   <text x="292" y="124" fill="#ffb37a" font-size="12" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">STEP 02 · GATE</text>
-  <text x="292" y="146" fill="#f3f4f6" font-size="14.5" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">单会话开关与显式触发</text>
+  <text x="292" y="146" fill="#f3f4f6" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Session Toggle &amp; Trigger</text>
   <rect x="292" y="162" width="192" height="68" rx="10" fill="#171922" stroke="#2c2f3b"/>
-  <text x="304" y="183" fill="#d1d5db" font-size="11.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">三级优先级：单会话覆盖 &gt;</text>
-  <text x="304" y="201" fill="#d1d5db" font-size="11.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">新会话草稿预置 &gt; 全局模式</text>
-  <text x="304" y="219" fill="#8c92a1" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">sessionRouteOverrides (300)</text>
+  <text x="304" y="183" fill="#d1d5db" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Priority: Session override &gt;</text>
+  <text x="304" y="201" fill="#d1d5db" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">New-chat draft &gt; Global mode</text>
+  <text x="304" y="219" fill="#8c92a1" font-size="10.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">sessionRouteOverrides (300)</text>
   <rect x="292" y="240" width="192" height="64" rx="10" fill="#171922" stroke="#2c2f3b"/>
-  <text x="304" y="261" fill="#d1d5db" font-size="11.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">显式触发校验：仅 /agency* 或</text>
-  <text x="304" y="279" fill="#d1d5db" font-size="11.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">命中 284 专家的 @ag-* 才放行</text>
-  <text x="304" y="296" fill="#f2b34b" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@ag-director 提及不降级阈值</text>
+  <text x="304" y="261" fill="#d1d5db" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Explicit: /agency* or valid</text>
+  <text x="304" y="279" fill="#d1d5db" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">@ag-* among 284 roles only</text>
+  <text x="304" y="296" fill="#f2b34b" font-size="10.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@ag-director keeps 55% gate</text>
 
   <!-- Stage 3 -->
   <rect x="528" y="96" width="244" height="224" rx="14" fill="#14161e" stroke="#3d2a1d" stroke-width="1.5"/>
   <text x="544" y="124" fill="#ffb37a" font-size="12" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">STEP 03 · GUARD &amp; SCORE</text>
-  <text x="544" y="146" fill="#f3f4f6" font-size="14.5" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">防误触过滤与双语打分</text>
+  <text x="544" y="146" fill="#f3f4f6" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Meta Filter &amp; Scoring</text>
   <rect x="544" y="162" width="212" height="68" rx="10" fill="#35270f" stroke="#5c4217"/>
-  <text x="556" y="183" fill="#f2b34b" font-size="11.5" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">噪音与纯泛词拦截（generic_only）</text>
-  <text x="556" y="201" fill="#e5e7eb" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">短寒暄（好的/继续/LGTM）跳过</text>
-  <text x="556" y="219" fill="#e5e7eb" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">仅含 Bot/插件/角色/阈值 压顶 &lt;=20%</text>
+  <text x="556" y="183" fill="#f2b34b" font-size="10.4" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Noise &amp; Meta Cap (generic_only)</text>
+  <text x="556" y="201" fill="#e5e7eb" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Short replies (ok / LGTM) skip</text>
+  <text x="556" y="219" fill="#e5e7eb" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Bot/plugin/role/mode cap &lt;= 20%</text>
   <rect x="544" y="240" width="212" height="64" rx="10" fill="#171922" stroke="#2c2f3b"/>
-  <text x="556" y="261" fill="#d1d5db" font-size="11.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">六维领域特征饱和校准</text>
-  <text x="556" y="279" fill="#8c92a1" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">真实领域需求得分 60%–98%</text>
-  <text x="556" y="296" fill="#5fd68a" font-size="10.8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">confidence &gt;= 55% → 命中路由</text>
+  <text x="556" y="261" fill="#d1d5db" font-size="11.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">6-Signal Domain Calibration</text>
+  <text x="556" y="279" fill="#8c92a1" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Real domain tasks score 60%–98%</text>
+  <text x="556" y="296" fill="#5fd68a" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">confidence &gt;= 55% → Route hit</text>
 
   <!-- Stage 4 -->
   <rect x="800" y="96" width="216" height="224" rx="14" fill="#14161e" stroke="#252834" stroke-width="1.5"/>
   <text x="816" y="124" fill="#ffb37a" font-size="12" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">STEP 04 · RESOLVE</text>
-  <text x="816" y="146" fill="#f3f4f6" font-size="14.5" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">三级目标 Bot 解析</text>
+  <text x="816" y="146" fill="#f3f4f6" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">3-Tier Bot Resolution</text>
   <rect x="816" y="162" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
-  <text x="828" y="180" fill="#d1d5db" font-size="11.2" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">1. 自定义绑定 roleBindings</text>
-  <text x="828" y="196" fill="#8c92a1" font-size="10.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">用户手动指定的目标 Bot 优先</text>
+  <text x="828" y="180" fill="#d1d5db" font-size="10.8" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">1. Custom roleBindings</text>
+  <text x="828" y="196" fill="#8c92a1" font-size="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">User-pinned target Bot first</text>
   <rect x="816" y="212" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
-  <text x="828" y="230" fill="#d1d5db" font-size="11.2" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">2. 已有 @ag-* / 宿主亲和</text>
-  <text x="828" y="246" fill="#7fb9f2" font-size="10.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@frontend · @backend · @dba…</text>
+  <text x="828" y="230" fill="#d1d5db" font-size="10" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">2. Existing @ag-* / Affinity</text>
+  <text x="828" y="246" fill="#7fb9f2" font-size="9.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@frontend · @backend · @dba…</text>
   <rect x="816" y="262" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
-  <text x="828" y="280" fill="#d1d5db" font-size="11.2" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">3. 按需创建 provision_bot</text>
-  <text x="828" y="296" fill="#8c92a1" font-size="10.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">自动写入 ROLE.md 与项目授权</text>
+  <text x="828" y="280" fill="#d1d5db" font-size="10.8" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">3. On-Demand provision_bot</text>
+  <text x="828" y="296" fill="#8c92a1" font-size="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Writes ROLE.md &amp; dir grant</text>
 
   <!-- Stage 5 -->
   <rect x="1044" y="96" width="200" height="224" rx="14" fill="#14161e" stroke="#1f4a30" stroke-width="1.5"/>
   <text x="1060" y="124" fill="#5fd68a" font-size="12" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">STEP 05 · DISPATCH</text>
-  <text x="1060" y="146" fill="#f3f4f6" font-size="14.5" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">模式执行与唤醒交付</text>
+  <text x="1060" y="146" fill="#f3f4f6" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Dispatch &amp; Wakeup</text>
   <rect x="1060" y="162" width="168" height="68" rx="10" fill="#12271c" stroke="#1f4a30"/>
-  <text x="1072" y="183" fill="#5fd68a" font-size="11.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">auto_handoff (默认)</text>
-  <text x="1072" y="201" fill="#d1fae5" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">调用原生 handoff_to_bot</text>
-  <text x="1072" y="219" fill="#d1fae5" font-size="11" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">完成后自动唤醒主会话</text>
+  <text x="1072" y="183" fill="#5fd68a" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">auto_handoff (default)</text>
+  <text x="1072" y="201" fill="#d1fae5" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Calls handoff_to_bot</text>
+  <text x="1072" y="219" fill="#d1fae5" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Wakes main chat on done</text>
   <rect x="1060" y="240" width="168" height="64" rx="10" fill="#171922" stroke="#2c2f3b"/>
-  <text x="1072" y="261" fill="#d1d5db" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">auto_persona / suggest</text>
-  <text x="1072" y="279" fill="#8c92a1" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">原地注入 ROLE.md 或仅静默</text>
-  <text x="1072" y="295" fill="#8c92a1" font-size="10.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">附加推荐专家卡片</text>
+  <text x="1072" y="261" fill="#d1d5db" font-size="10.8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">auto_persona / suggest</text>
+  <text x="1072" y="279" fill="#8c92a1" font-size="10.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Attaches ROLE.md inline</text>
+  <text x="1072" y="295" fill="#8c92a1" font-size="10.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">or quiet specialist hint</text>
 
   <!-- Step Arrows -->
   <line x1="248" y1="208" x2="272" y2="208" stroke="#ff9442" stroke-width="2" marker-end="url(#flow-arrow)"/>
@@ -107,10 +107,10 @@
 
   <!-- Bottom Pass-Through Bar (Normal 1-on-1 Session) -->
   <rect x="36" y="366" width="1208" height="76" rx="14" fill="#14161e" stroke="#252834" stroke-width="1.5"/>
-  <rect x="54" y="388" width="138" height="32" rx="8" fill="#1c1e27" stroke="#2e3140"/>
-  <text x="123" y="408" text-anchor="middle" fill="#d1d5db" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">原会话直接回复通道</text>
-  <text x="212" y="400" fill="#d1d5db" font-size="12" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">放行条件（返回 undefined，零延迟保持普通 1v1 对话）：</text>
-  <text x="212" y="420" fill="#8c92a1" font-size="11.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">① 当前会话路由开关为 OFF 且无显式 /agency* 或 284 专家 @ag-* · ② 日常短确认或仅命中通用泛词（generic_only, &lt;= 20%） · ③ 领域得分低于 minConfidence（默认 55%）</text>
+  <rect x="54" y="388" width="160" height="32" rx="8" fill="#1c1e27" stroke="#2e3140"/>
+  <text x="134" y="408" text-anchor="middle" fill="#d1d5db" font-size="11.8" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Direct Session Reply</text>
+  <text x="232" y="400" fill="#d1d5db" font-size="11.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Pass-through conditions (returns undefined with zero latency so the current 1-on-1 chat replies normally):</text>
+  <text x="232" y="420" fill="#8c92a1" font-size="10.4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">1) Session toggle OFF (no /agency* or 284-role @ag-*) · 2) Short ack or generic meta-words only (generic_only, &lt;= 20%) · 3) Score &lt; minConfidence (default 55%)</text>
 
   <line x1="388" y1="320" x2="388" y2="362" stroke="#6b7280" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#flow-muted)"/>
   <line x1="650" y1="320" x2="650" y2="362" stroke="#6b7280" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#flow-muted)"/>
