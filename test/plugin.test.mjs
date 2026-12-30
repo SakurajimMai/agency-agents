@@ -1866,6 +1866,37 @@ test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avg
     )
   }
 
+  // 3b. Full-file Kettu Marketplace Tier-2 line-by-line static scanner check across ALL lines of sh.kettu/main.js
+  //     (including embedded ROLE_PROMPTS_BUNDLE illustrative Markdown snippets — zero eval, Function, WebAssembly.*,
+  //     process.*, require(*), Node host module imports, Buffer.*, or __dirname/__filename!)
+  const tier2LinePatterns = [
+    ['eval(', /\beval\s*\(/],
+    ['Function(', /\bFunction\s*\(/],
+    ['new Function', /\bnew\s+Function\b/],
+    ['WebAssembly.*', /\bWebAssembly\s*[.[]|\bnew\s+WebAssembly\b/],
+    ['process.*', /\bprocess(?:\.[A-Za-z_$]|\s*\.\s*[a-z_$]|\s*\[)|\b(?:globalThis|global)\s*\.\s*process\b/],
+    ['require(*)', /\brequire\s*\(|\brequire\s*\.\s*[A-Za-z_$]|\bcreateRequire\b/],
+    ['node:* specifier', /['"`]node:[A-Za-z0-9_/-]+['"`]/],
+    [
+      'Node host module import',
+      /\b(?:from\s+|import\s+|loadModule\s*\(\s*)['"`](?:node:)?(?:fs(?:\/promises)?|path|os|child_process|net|tls|dgram|dns|https?|http2|cluster|worker_threads|vm|v8|inspector|readline|repl|module|perf_hooks|async_hooks|zlib|crypto|stream|util|events|assert|buffer|timers|url|querystring|string_decoder|trace_events|wasi)(?:\/[A-Za-z0-9_/-]+)?['"`]/,
+    ],
+    ['Buffer.*', /\bBuffer\s*\.\s*[A-Za-z_$]|\bnew\s+Buffer\b/],
+    ['__dirname/__filename', /\b__(?:dirname|filename)\b/],
+    ['Node host namespace', /\b(?:child_process|worker_threads)\b|\b(?:fs|os|net|https?|vm)\s*\.\s*[a-z_$]/],
+  ]
+
+  for (let lineIdx = 0; lineIdx < mainJsLines.length; lineIdx++) {
+    const line = mainJsLines[lineIdx]
+    for (const [ruleName, re] of tier2LinePatterns) {
+      assert.equal(
+        re.test(line),
+        false,
+        `Tier-2 static scanner pattern "${ruleName}" (${re}) matched sh.kettu/main.js:${lineIdx + 1}: ${line.trim().slice(0, 120)}`,
+      )
+    }
+  }
+
   // 4. Verify runtime get_role returns exact lossless roleMarkdown matching catalog-loader across boundary & complex roles
   const { roles } = loadCatalog()
   assert.equal(roles.length, 284)

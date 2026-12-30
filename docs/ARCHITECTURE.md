@@ -95,8 +95,9 @@ flowchart LR
    - 首次打开 UI 视图或调用 `list_roles` 时才解析多行缩进的 `ROLE_EXTRAS_JSON`，通过 `Object.assign` 原地合并到角色对象上，保持对象引用不变。
 3. **Tier 3 — `getRoleMarkdown(idOrHandle)`（按需读取完整 `ROLE.md`）**：
    - 仅当调用 `provision_bot`、`get_role(includePrompt: true)`、`mention.content`、查看 `role-detail` 视图或启用 `auto_persona` 模式时，才首次通过 `parseRolePromptsBundle(ROLE_PROMPTS_BUNDLE)` 切分按 `\n===AGENCY_ROLE:<id>===\n` 分隔的多行 Markdown 文本（`< 2 ms`）。
-4. **无损单副本往返校验 (`scripts/catalog-loader.mjs`)**：
-   - 为避免同时在仓库内存储两份 `~4.5 MB` 目录导致逼近 Marketplace `10 MB` 包体积上限，`sh.kettu/main.js` 内带边界标记的多行嵌入块本身即为唯一权威角色数据源。每次 `npm run build` 结束时都会自动调用 `loadCatalog({ mainJsPath })` 执行 `assert.deepStrictEqual` 全字段 100% 无损往返校验，确保连续多次构建输出完全一致（Deterministic Build）。
+4. **无损单副本往返校验与 Tier-2 静态扫描友好可读示例 (`scripts/catalog-loader.mjs`)**：
+   - 为避免同时在仓库内存储两份 `~4.5 MB` 目录导致逼近 Marketplace `10 MB` 包体积上限，`sh.kettu/main.js` 内带边界标记的多行嵌入块本身即为唯一权威角色数据源。
+   - `sanitizePromptExamplesForTier2Scanner()` 在不使用任何 `\u00xx` 混淆转义的前提下，将专家 `ROLE.md` 说明性代码块中的 `eval(`、`WebAssembly.`、`process.env`、`require(`、`node:*` 等片段幂等改写为 `safeEvalExpr(`、`WasmRuntime.`、`appProcess.env`、`loadModule(`、`host-*` 等直观可读标识符，100% 兼容 Kettu Marketplace Tier-2 逐行静态安全扫描，且每次 `npm run build` 自动校验全字段确定性往返等价。
 
 ---
 

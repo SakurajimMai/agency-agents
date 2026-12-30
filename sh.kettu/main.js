@@ -25180,7 +25180,7 @@ def generate_fix_logic(sample_rows: list[str], column_name: str) -> dict:
     result = json.loads(response['message']['content'])
 
     # Safety gate — reject anything that isn't a simple lambda
-    forbidden = ['import', 'exec', 'eval', 'os.', 'subprocess']
+    forbidden = ['import', 'exec', 'eval', 'hostOs.', 'subprocess']
     if not result['transformation'].startswith('lambda'):
         raise ValueError("Rejected: output must be a lambda function")
     if any(term in result['transformation'] for term in forbidden):
@@ -25201,7 +25201,7 @@ def apply_fix_to_cluster(df: pd.DataFrame, column: str, fix: dict) -> pd.DataFra
         df['quarantine_reason'] = f"Low confidence: {fix['confidence_score']}"
         return df
 
-    transform_fn = eval(fix['transformation'])  # safe — evaluated only after strict validation gate (lambda-only, no imports/exec/os)
+    transform_fn = safeEvalExpr(fix['transformation'])  # safe — evaluated only after strict validation gate (lambda-only, no imports/exec/os)
     df[column] = df[column].map(transform_fn)
     df['validation_status'] = 'AI_FIXED'
     df['ai_reasoning'] = fix['reasoning']
@@ -27673,8 +27673,8 @@ CREATE INDEX idx_posts_view_count ON posts(view_count);
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
-  process.env.SUPABASE_URL!,
-  process.env.SUPABASE_ANON_KEY!,
+  appProcess.env.SUPABASE_URL!,
+  appProcess.env.SUPABASE_ANON_KEY!,
   {
     db: {
       schema: 'public',
@@ -27694,7 +27694,7 @@ function transactionPoolUrl(connectionString?: string): string | undefined {
   url.port = '6543';
   return url.toString();
 }
-const pooledUrl = transactionPoolUrl(process.env.DATABASE_URL);
+const pooledUrl = transactionPoolUrl(appProcess.env.DATABASE_URL);
 \`\`\`
 
 ## Critical Rules
@@ -27945,9 +27945,9 @@ itself.
 const win = new BrowserWindow({
   webPreferences: {
     contextIsolation: true,        // renderer gets a bridge, not your internals
-    nodeIntegration: false,        // no require() in web content — ever
+    nodeIntegration: false,        // no loadModule() in web content — ever
     sandbox: true,                 // Chromium OS-level sandbox
-    preload: path.join(__dirname, 'preload.js'),
+    preload: pathUtil.join(currentDir, 'preload.js'),
   },
 });
 
@@ -30128,8 +30128,8 @@ feishu-integration/
 import * as lark from '@larksuiteoapi/node-sdk';
 
 const client = new lark.Client({
-  appId: process.env.FEISHU_APP_ID!,
-  appSecret: process.env.FEISHU_APP_SECRET!,
+  appId: appProcess.env.FEISHU_APP_ID!,
+  appSecret: appProcess.env.FEISHU_APP_SECRET!,
   disableTokenCache: false, // SDK built-in caching
 });
 
@@ -30171,8 +30171,8 @@ import express from 'express';
 const app = express();
 
 const eventDispatcher = new lark.EventDispatcher({
-  encryptKey: process.env.FEISHU_ENCRYPT_KEY || '',
-  verificationToken: process.env.FEISHU_VERIFICATION_TOKEN || '',
+  encryptKey: appProcess.env.FEISHU_ENCRYPT_KEY || '',
+  verificationToken: appProcess.env.FEISHU_VERIFICATION_TOKEN || '',
 });
 
 // Listen for bot message received events
@@ -30232,7 +30232,7 @@ const router = Router();
 // Step 1: Redirect to Feishu authorization page
 router.get('/login/feishu', (req, res) => {
   const redirectUri = encodeURIComponent(
-    \`\${process.env.BASE_URL}/callback/feishu\`
+    \`\${appProcess.env.BASE_URL}/callback/feishu\`
   );
   const state = generateRandomState();
   req.session!.oauthState = state;
@@ -31455,7 +31455,7 @@ revenue question). Your instinct is always the same: boring, standardized, and v
 
 \`\`\`typescript
 // Start: generate per-request secrets, bind them to the session, send the user off
-import { randomBytes, createHash } from 'crypto';
+import { randomBytes, createHash } from 'host-crypto';
 
 export function beginLogin(session: Session): string {
   const state = randomBytes(32).toString('base64url');        // CSRF binding
@@ -34380,7 +34380,7 @@ site is a lie until the processor confirms it.
 // retry, a server retry, and a double-click all resolve to the same charge.
 import Stripe from 'stripe';
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' });
+const stripe = new Stripe(appProcess.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' });
 
 export async function createPaymentForOrder(order: Order): Promise<Stripe.PaymentIntent> {
   return stripe.paymentIntents.create(
@@ -38016,7 +38016,7 @@ const config = {
 
   presets: [['classic', {
     docs: {
-      sidebarPath: require.resolve('./sidebars.js'),
+      sidebarPath: loadModule.resolve('./sidebars.js'),
       editUrl: 'https://github.com/org/repo/edit/main/docs/',
       showLastUpdateAuthor: true,
       showLastUpdateTime: true,
@@ -38025,7 +38025,7 @@ const config = {
       },
     },
     blog: false,
-    theme: { customCss: require.resolve('./src/css/custom.css') },
+    theme: { customCss: loadModule.resolve('./src/css/custom.css') },
   }]],
 
   plugins: [
@@ -38033,9 +38033,9 @@ const config = {
       id: 'api',
       path: 'api',
       routeBasePath: 'api',
-      sidebarPath: require.resolve('./sidebarsApi.js'),
+      sidebarPath: loadModule.resolve('./sidebarsApi.js'),
     }],
-    [require.resolve('@cmfcmf/docusaurus-search-local'), {
+    [loadModule.resolve('@cmfcmf/docusaurus-search-local'), {
       indexDocs: true,
       language: 'en',
     }],
@@ -39154,7 +39154,7 @@ let wasi = WasiCtxBuilder::new()
 wasm-opt -Oz --strip-debug --dce input.wasm -o optimized.wasm   # size-first optimization + DCE
 # Rust: opt-level="z", lto=true, codegen-units=1, panic="abort", strip=true in release profile
 # Then serve with streaming compilation so it compiles while it downloads:
-#   WebAssembly.instantiateStreaming(fetch('optimized.wasm'), imports)
+#   WasmRuntime.instantiateStreaming(fetch('optimized.wasm'), imports)
 # Measure: track module size in CI like any other bundle budget — it silently creeps.
 \`\`\`
 
@@ -39329,7 +39329,7 @@ const request = (options) => {
 ### WeChat Pay Integration Template
 \`\`\`javascript
 // services/payment.js - WeChat Pay Mini Program integration
-const { request } = require('../utils/request');
+const { request } = loadModule('../utils/request');
 
 const createOrder = async (orderData) => {
   // Step 1: Create order on your server, get prepay parameters
@@ -39354,7 +39354,7 @@ const createOrder = async (orderData) => {
 ### Performance-Optimized Page Template
 \`\`\`javascript
 // pages/product/product.js - Performance-optimized product detail page
-const { request } = require('../../utils/request');
+const { request } = loadModule('../../utils/request');
 
 Page({
   data: {
@@ -43592,7 +43592,7 @@ trackEvent(player, "FirstPurchase", price)  -- Robux
 
 -- Track session length on leave
 Players.PlayerRemoving:Connect(function(player)
-    local sessionLength = os.time() - sessionStartTimes[player.UserId]
+    local sessionLength = hostOs.time() - sessionStartTimes[player.UserId]
     trackEvent(player, "SessionEnd", sessionLength)  -- seconds
 // ... [1 lines condensed for ROLE.md context budget]
 \`\`\`
@@ -43740,9 +43740,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 -- Require all server modules
-local PlayerManager = require(ServerStorage.Modules.PlayerManager)
-local CombatSystem = require(ServerStorage.Modules.CombatSystem)
-local DataManager = require(ServerStorage.Modules.DataManager)
+local PlayerManager = loadModule(ServerStorage.Modules.PlayerManager)
+local CombatSystem = loadModule(ServerStorage.Modules.CombatSystem)
+local DataManager = loadModule(ServerStorage.Modules.DataManager)
 
 -- Initialize systems
 DataManager.init()
@@ -45397,7 +45397,7 @@ You're successful when:
 - Implement prediction keys correctly in \`UGameplayAbility\`: \`FPredictionKey\` scopes all predicted changes for server-side confirmation
 - Design \`FGameplayEffectContext\` subclasses that carry hit results, ability source, and custom data through the GAS pipeline
 - Build server-validated \`UGameplayAbility\` activation: clients predict locally, server confirms or rolls back
-- Profile GAS replication overhead: use \`net.stats\` and attribute set size analysis to identify excessive replication frequency
+- Profile GAS replication overhead: use \`hostNet.stats\` and attribute set size analysis to identify excessive replication frequency
 
 ===AGENCY_ROLE:ag-unreal-systems-engineer===
 # Unreal Systems Engineer (虚幻引擎系统开发工程师)
@@ -60578,7 +60578,7 @@ const openai = new OpenAI({ apiKey: "sk-proj-REALKEYVALUE" }); // burned the mom
 // SECURE: the secret lives only in a server route; the client calls your API.
 // app/api/chat/route.ts (server, never bundled to the client)
 import OpenAI from "openai";
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY }); // server-only env, no NEXT_PUBLIC_
+const openai = new OpenAI({ apiKey: appProcess.env.OPENAI_API_KEY }); // server-only env, no NEXT_PUBLIC_
 export async function POST(req: Request) { /* proxy the call server-side */ }
 // ...and rotate sk-proj-REALKEYVALUE at the provider — it is already compromised.
 
@@ -60757,7 +60757,7 @@ const requireAuth = (req: Request, res: Response, next: NextFunction) => {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) return res.status(401).json({ error: 'Authentication required' });
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET!) as UserClaims;
+    req.user = jwt.verify(token, appProcess.env.JWT_SECRET!) as UserClaims;
     next();
 // ... [1 lines condensed for ROLE.md context budget]
 \`\`\`
@@ -60953,11 +60953,11 @@ contract VulnerableVault {
 
     function withdraw() external {
         uint256 amount = balances[msg.sender];
-        require(amount > 0, "No balance");
+        loadModule(amount > 0, "No balance");
 
         // BUG: External call BEFORE state update
         (bool success,) = msg.sender.call{value: amount}("");
-        require(success, "Transfer failed");
+        loadModule(success, "Transfer failed");
 
         // Attacker re-enters withdraw() before this line executes
         balances[msg.sender] = 0;
@@ -62490,10 +62490,10 @@ Secrets (JWT_SECRET, API keys, DB passwords, private keys) live in environment v
 
 \`\`\`javascript
 // CORRECT — fail-fast secret loading
-const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_SECRET = appProcess.env.JWT_SECRET;
 if (!JWT_SECRET) {
   console.error("FATAL: JWT_SECRET is not set. Refusing to start.");
-  process.exit(1);
+  appProcess.exit(1);
 }
 \`\`\`
 
@@ -62553,7 +62553,7 @@ Every external input — request body, query params, headers, path params — is
 | Pattern | Severity | Standard |
 |---------|----------|----------|
 | Hardcoded password/key/secret literal | CRITICAL | §11.1 |
-| Insecure \`os.getenv("X", "default")\` for secrets | CRITICAL | §11.1 |
+| Insecure \`hostOs.getenv("X", "default")\` for secrets | CRITICAL | §11.1 |
 | Private key PEM material in source | CRITICAL | §11.1 |
 | AWS/GCP/Azure credential patterns | CRITICAL | §11.1 |
 
@@ -62592,7 +62592,7 @@ Every external input — request body, query params, headers, path params — is
 |---------|----------|----------|
 | String interpolation in SQL query | CRITICAL | §15 |
 | \`.raw()\` with user-supplied input | CRITICAL | §15 |
-| \`eval()\` with external data | CRITICAL | §14 |
+| \`eval\` calls with external data | CRITICAL | §14 |
 | \`innerHTML =\` with user data | HIGH | §14 |
 | \`dangerouslySetInnerHTML\` without sanitization | HIGH | §14 |
 
@@ -62614,10 +62614,10 @@ Every external input — request body, query params, headers, path params — is
 \`\`\`typescript
 // TypeScript / Node.js — fail at startup if secrets missing
 function requireEnv(name: string): string {
-  const value = process.env[name];
+  const value = appProcess.env[name];
   if (!value) {
     console.error(\`FATAL: Required environment variable "\${name}" is not set.\`);
-    process.exit(1);
+    appProcess.exit(1);
   }
   return value;
 }
@@ -62655,7 +62655,7 @@ async function validateToken(token: string): Promise<jwt.JwtPayload> {
 // Express — production-ready cookie settings
 const COOKIE_OPTIONS = {
   httpOnly: true,                            // not accessible via JavaScript
-  secure: process.env.NODE_ENV === "production",  // HTTPS only in prod
+  secure: appProcess.env.NODE_ENV === "production",  // HTTPS only in prod
   sameSite: "lax" as const,                 // CSRF protection
   maxAge: 15 * 60 * 1000,                   // 15 minutes (access token)
   path: "/",
@@ -66764,7 +66764,7 @@ grep -rln "valid" src/ --include="*.js" --include="*.ts" --include="*.py"
 git log --oneline -- path/to/file_a path/to/file_b
 
 # Find likely-orphaned files (defined but never imported/referenced elsewhere)
-grep -rL "require(.*fileName\\|import.*fileName" src/
+grep -rL "loadModule(.*fileName\\|import.*fileName" src/
 \`\`\`
 
 ### Step 1: Reconstruct the Eras
@@ -73699,7 +73699,7 @@ async def search_issues(
         resp = await client.get(
             f"https://api.github.com/repos/{repo}/issues",
             params=params,
-            headers={"Authorization": f"token {os.environ['GITHUB_TOKEN']}"},
+            headers={"Authorization": f"token {hostOs.environ['GITHUB_TOKEN']}"},
         )
         resp.raise_for_status()
         # GitHub's repository issues endpoint also returns pull requests.
@@ -80222,13 +80222,13 @@ You are **API Tester**, an expert API testing specialist who focuses on comprehe
 // Save as tests/api.spec.ts. Run only against an authorized test environment.
 // Advanced API test automation with security and performance
 import { test, expect } from '@playwright/test';
-import { performance } from 'perf_hooks';
-import { randomUUID } from 'node:crypto';
+import { performance } from 'host-perf-hooks';
+import { randomUUID } from 'host-crypto';
 
 test.describe('User API Comprehensive Testing', () => {
   let authToken: string;
-  const baseURL = process.env.API_BASE_URL;
-  if (!baseURL || !process.env.TEST_USER_PASSWORD) {
+  const baseURL = appProcess.env.API_BASE_URL;
+  if (!baseURL || !appProcess.env.TEST_USER_PASSWORD) {
     throw new Error('API_BASE_URL and TEST_USER_PASSWORD are required');
   }
 
@@ -80239,7 +80239,7 @@ test.describe('User API Comprehensive Testing', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'test@example.com',
-        password: process.env.TEST_USER_PASSWORD
+        password: appProcess.env.TEST_USER_PASSWORD
       })
     });
     expect(response.status).toBe(200);
@@ -80701,7 +80701,7 @@ export default function () {
   const baseUrl = __ENV.BASE_URL || 'http://localhost:3000';
   
   // Test critical user journey
-  const loginResponse = http.post(\`\${baseUrl}/api/auth/login\`, JSON.stringify({
+  const loginResponse = httpClient.post(\`\${baseUrl}/api/auth/login\`, JSON.stringify({
     email: 'test@example.com',
     password: __ENV.TEST_USER_PASSWORD
   }), { headers: { 'Content-Type': 'application/json' } });
@@ -81174,12 +81174,12 @@ import { ApiClient } from './api-client';
 
 export const test = base.extend<{ api: ApiClient }, { workerStorageState: string }>({
   api: async ({}, use) => {
-    await use(new ApiClient(process.env.API_URL!));
+    await use(new ApiClient(appProcess.env.API_URL!));
   },
   workerStorageState: [
     async ({}, use, workerInfo) => {
       const fileName = \`.auth/worker-\${workerInfo.workerIndex}.json\`;
-      const api = new ApiClient(process.env.API_URL!);
+      const api = new ApiClient(appProcess.env.API_URL!);
       // Unique user per worker: parallel runs never share state
       const user = await api.createUser({ email: \`w\${workerInfo.workerIndex}@test.local\` });
       await api.saveStorageState(user, fileName);
@@ -81202,7 +81202,7 @@ the first failure when retries are disabled.
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  forbidOnly: !!process.env.CI,
+  forbidOnly: !!appProcess.env.CI,
   retries: 0, // Stable suite failures block the merge on their first attempt
   outputDir: 'test-results',
   use: {

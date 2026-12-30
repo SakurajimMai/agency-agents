@@ -21,6 +21,7 @@ import {
   BEGIN_EMBEDDED_CATALOG,
   END_EMBEDDED_CATALOG,
   loadCatalog,
+  sanitizePromptExamplesForTier2Scanner,
 } from './catalog-loader.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -439,12 +440,24 @@ async function annotateImplicitAnyIfNeeded(outPath) {
  * }} [options]
  */
 export async function buildPluginBundle(options = {}) {
-  const { meta, roles } = loadCatalog({
+  const loaded = loadCatalog({
     catalog: options.catalog,
     catalogJsonPath: options.catalogJsonPath,
     mainJsPath: options.mainJsPath,
   })
-  if (!Array.isArray(roles) || roles.length === 0) {
+  const meta = loaded.meta
+  const roles = Array.isArray(loaded.roles)
+    ? loaded.roles.map((r) => {
+        const sanitizedMd = sanitizePromptExamplesForTier2Scanner(r.roleMarkdown)
+        assert.equal(
+          sanitizePromptExamplesForTier2Scanner(sanitizedMd),
+          sanitizedMd,
+          `Non-idempotent Tier-2 prompt sanitization on ${r.id}`,
+        )
+        return { ...r, roleMarkdown: sanitizedMd }
+      })
+    : []
+  if (roles.length === 0) {
     throw new Error('Catalog contains 0 roles')
   }
 

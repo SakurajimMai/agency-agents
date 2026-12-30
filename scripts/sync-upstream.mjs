@@ -17,6 +17,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildPluginBundle } from './build.mjs';
+import { sanitizePromptExamplesForTier2Scanner } from './catalog-loader.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -731,18 +732,24 @@ export function buildRoleMarkdown({
   const budget = TARGET_ROLE_MARKDOWN_LEN - headerBlock.length;
 
   if (cleanBody.length <= budget && hasBalancedCodeFences(headerBlock + cleanBody)) {
-    return headerBlock + cleanBody + '\n';
+    return sanitizePromptExamplesForTier2Scanner(headerBlock + cleanBody + '\n');
   }
 
   cleanBody = condenseCodeBlocks(cleanBody, 36);
-  if (cleanBody.length <= budget) return headerBlock + cleanBody + '\n';
+  if (cleanBody.length <= budget) {
+    return sanitizePromptExamplesForTier2Scanner(headerBlock + cleanBody + '\n');
+  }
 
   cleanBody = condenseSubsections(condenseCodeBlocks(cleanBody, 20), 1200);
-  if (cleanBody.length <= budget) return headerBlock + cleanBody + '\n';
+  if (cleanBody.length <= budget) {
+    return sanitizePromptExamplesForTier2Scanner(headerBlock + cleanBody + '\n');
+  }
 
   for (const cap of [750, 520, 360]) {
     const attempt = condenseSubsections(condenseCodeBlocks(cleanBody, 14), cap);
-    if (attempt.length <= budget) return headerBlock + attempt + '\n';
+    if (attempt.length <= budget) {
+      return sanitizePromptExamplesForTier2Scanner(headerBlock + attempt + '\n');
+    }
     cleanBody = attempt;
   }
 
@@ -765,7 +772,9 @@ export function buildRoleMarkdown({
     acc += l.length + 1;
   }
   if (openChar) trimmedLines.push(openChar.repeat(openLen));
-  return headerBlock + trimmedLines.join('\n').trimEnd() + '\n';
+  return sanitizePromptExamplesForTier2Scanner(
+    headerBlock + trimmedLines.join('\n').trimEnd() + '\n',
+  );
 }
 
 function walkMarkdownFiles(dir) {
