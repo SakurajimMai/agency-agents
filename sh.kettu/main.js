@@ -2875,7 +2875,7 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
     }
 
     /**
-     * Tracks user session IDs that have a per-session `ui.setItem('agency-status', ..., { session })`
+     * Tracks user session IDs that have a per-session `ui.setItem('agency-route-toggle', ..., { session })`
      * so `syncUiIndicators()` can re-push their exact badge on global settings/locale/workspace updates.
      * @param {string} sessionId
      */
@@ -2935,9 +2935,9 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       void kettu
         .call(
           'ui.setItem',
-          'agency-status',
+          'agency-route-toggle',
           {
-            id: 'agency-status-bot',
+            id: 'agency-route-bot',
             icon: 'user',
             text: zh ? '专家会话' : 'Specialist Bot',
             value: zh ? '直连' : 'DIRECT',
@@ -5686,8 +5686,42 @@ const __viewsMod = // --- Module: src/views.mjs ---
     }
 
     /**
-     * Builds a strictly valid `SlotItem` for `agency-status` (`statusbar.item`) without `open`
-     * so clicking the bottom pill always triggers `slot.run` (`text <= 80`, `value <= 24`, `detail <= 200`).
+     * Builds the Specialist Directory status pill for `agency-status` (`statusbar.item`, `"view": "catalog-pane"`),
+     * strictly obeying `text <= 80`, `value <= 24`, and `detail <= 200`.
+     * @param {{ zh: boolean }} opts
+     * @returns {import('@kettuai/plugin-api').SlotItem}
+     */
+    function buildCatalogStatusbarSlotItem(opts) {
+      const { zh } = opts
+      const meta = getMeta() || {}
+      const roles = getRoles() || []
+      const totalRoles = Number(meta.totalRoles || roles.length || 284)
+      const snap = botManager.getStateSnapshot()
+      const linkedBotsCount = Number(snap?.linkedHostBotsCount || 0)
+
+      return {
+        id: 'open-catalog-pane',
+        icon: 'list',
+        text: zh ? '专家目录' : 'Specialists',
+        value: clipText(
+          zh ? `${totalRoles} · ${linkedBotsCount} Bot` : `${totalRoles} · ${linkedBotsCount} Bots`,
+          24,
+          true,
+        ),
+        tone: 'info',
+        detail: clipText(
+          zh
+            ? `点击浏览 18 个部门共 ${totalRoles} 位专家角色与 ${linkedBotsCount} 个已关联 Bot`
+            : `Click to browse ${totalRoles} specialists across 18 divisions (${linkedBotsCount} linked Bots)`,
+          200,
+          true,
+        ),
+      }
+    }
+
+    /**
+     * Builds a strictly valid `SlotItem` for `agency-route-toggle` (`statusbar.item`) without `open`
+     * so clicking the bottom toggle pill always triggers `slot.run` (`text <= 80`, `value <= 24`, `detail <= 200`).
      * @param {{
      *   session?: any,
      *   sessionId?: string | null,
@@ -5696,13 +5730,13 @@ const __viewsMod = // --- Module: src/views.mjs ---
      * }} opts
      * @returns {import('@kettuai/plugin-api').SlotItem}
      */
-    function buildStatusbarSlotItem(opts) {
+    function buildRouteToggleSlotItem(opts) {
       const { session, zh } = opts
       const settings = opts.settings || getSettings() || {}
 
       if (isPassiveSpecialistBotSession(session)) {
         return {
-          id: 'agency-status-bot',
+          id: 'agency-route-bot',
           icon: 'user',
           text: zh ? '专家会话' : 'Specialist Bot',
           value: zh ? '直连' : 'DIRECT',
@@ -5759,7 +5793,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
 
     /**
      * Single-click instant ON/OFF toggle for the active session (or New Session draft when `session?.id` is absent),
-     * shared across `slot.run` (`id === 'agency-status'`), `action.run` (`toggle-session-routing`), and `view.action`.
+     * shared across `slot.run` (`id === 'agency-route-toggle'`), `action.run` (`toggle-session-routing`), and `view.action`.
      * @param {any} req
      * @returns {Promise<import('@kettuai/plugin-api').SlotRunResult>}
      */
@@ -5784,14 +5818,14 @@ const __viewsMod = // --- Module: src/views.mjs ---
         const current = botManager.resolveEffectiveRouteConfig(sid, settings)
         const nextEnabled = !current.enabled
         await botManager.setSessionRouteOverride(sid, nextEnabled ? 'on' : 'off')
-        const nextSlotItem = buildStatusbarSlotItem({
+        const nextSlotItem = buildRouteToggleSlotItem({
           session,
           sessionId: sid,
           settings,
           zh,
         })
         // Strictly scope ui.setItem to `{ session: sid }` so other open sessions keep their own badge!
-        await kettu.call('ui.setItem', 'agency-status', nextSlotItem, { session: sid })
+        await kettu.call('ui.setItem', 'agency-route-toggle', nextSlotItem, { session: sid })
         void kettu.call('views.refresh').catch(() => {})
 
         const notice = nextEnabled
@@ -5815,7 +5849,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
         openSessions.map(async (/** @type {any} */ s) => {
           if (!s || typeof s.id !== 'string' || !s.id.trim()) return
           const existingSid = s.id.trim()
-          const existingItem = buildStatusbarSlotItem({
+          const existingItem = buildRouteToggleSlotItem({
             session: s,
             sessionId: existingSid,
             settings,
@@ -5830,7 +5864,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
             }
           }
           await kettu
-            .call('ui.setItem', 'agency-status', existingItem, { session: existingSid })
+            .call('ui.setItem', 'agency-route-toggle', existingItem, { session: existingSid })
             .catch(() => {})
         }),
       )
@@ -5839,13 +5873,13 @@ const __viewsMod = // --- Module: src/views.mjs ---
       const currentDraft = botManager.resolveEffectiveRouteConfig(null, settings)
       const nextEnabled = !currentDraft.enabled
       botManager.setPendingNewSessionOverride(nextEnabled ? 'on' : 'off')
-      const nextDraftSlotItem = buildStatusbarSlotItem({
+      const nextDraftSlotItem = buildRouteToggleSlotItem({
         session: null,
         sessionId: null,
         settings,
         zh,
       })
-      await kettu.call('ui.setItem', 'agency-status', nextDraftSlotItem)
+      await kettu.call('ui.setItem', 'agency-route-toggle', nextDraftSlotItem)
       void kettu.call('views.refresh').catch(() => {})
 
       const draftNotice = nextEnabled
@@ -5859,17 +5893,21 @@ const __viewsMod = // --- Module: src/views.mjs ---
     }
 
     /**
-     * `slot.item` for `agency-status` (`statusbar.item`)
+     * `slot.item` for `agency-status` (Specialist Directory) and `agency-route-toggle` (per-session ON/OFF toggle)
      * @param {import('@kettuai/plugin-api').SlotItemRequest} req
      * @returns {import('@kettuai/plugin-api').SlotItem}
      */
     function renderSlotItem(req) {
       const zh = isZhLocale(req?.locale)
+      const slotEntryId = String(req?.id || '')
+      if (slotEntryId === 'agency-status') {
+        return buildCatalogStatusbarSlotItem({ zh })
+      }
       const settings = getSettings() || {}
       if (isPassiveSpecialistBotSession(req?.session)) {
         botManager.rememberPassiveBotSession(req.session)
       }
-      return buildStatusbarSlotItem({
+      return buildRouteToggleSlotItem({
         session: req?.session || null,
         sessionId: req?.session?.id || null,
         settings,
@@ -5878,7 +5916,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
     }
 
     /**
-     * `slot.run` for `agency-status` (`statusbar.item`), `match-specialist` (`composer.action`),
+     * `slot.run` for `agency-route-toggle` (`statusbar.item`), `agency-status`, `match-specialist` (`composer.action`),
      * `dispatch-message` (`message.action`), and `agency-search`.
      * Only passes `params.role` when `text` contains an explicit `@handle`; otherwise passes only the draft
      * (`text` / `draft`) so `dispatch-form` runs `routeMessage` once and applies `settings.minConfidence`!
@@ -5891,8 +5929,12 @@ const __viewsMod = // --- Module: src/views.mjs ---
       const text = typeof req?.text === 'string' ? req.text.trim() : ''
       const roles = getRoles() || []
 
-      if (slotEntryId === 'agency-status' || req?.slot === 'statusbar.item') {
+      if (slotEntryId === 'agency-route-toggle') {
         return handleToggleSessionRouting(req)
+      }
+
+      if (slotEntryId === 'agency-status') {
+        return { open: { view: 'catalog-pane' } }
       }
 
       if (slotEntryId === 'match-specialist') {
@@ -6100,7 +6142,8 @@ const __viewsMod = // --- Module: src/views.mjs ---
     return {
       renderView,
       handleViewAction,
-      buildStatusbarSlotItem,
+      buildCatalogStatusbarSlotItem,
+      buildRouteToggleSlotItem,
       renderSlotItem,
       handleSlotRun,
       handleSlotSearch,
@@ -6453,6 +6496,10 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
           ? `284 专家 · ${snap.linkedHostBotsCount} 已关联 Bot · ${modeText}`
           : `284 roles · ${snap.linkedHostBotsCount} linked Bots · ${modeText}`
 
+        const catalogItem = viewsController.buildCatalogStatusbarSlotItem({
+          zh: isZh,
+        })
+
         /** @type {Promise<unknown>[]} */
         const tasks = [
           kettu.call('status.set', statusLine.slice(0, 120)),
@@ -6461,38 +6508,41 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
             'agency-hub',
             snap.linkedHostBotsCount > 0 ? snap.linkedHostBotsCount : null,
           ),
+          kettu.call('ui.setItem', 'agency-status', catalogItem),
         ]
 
         if (opts.syncStatusbar) {
           await botManager.discoverOpenPassiveBotSessions()
 
-          const defaultItem = viewsController.buildStatusbarSlotItem({
+          const defaultItem = viewsController.buildRouteToggleSlotItem({
             session: null,
             sessionId: null,
             settings: currentSettings,
             zh: isZh,
           })
-          tasks.push(kettu.call('ui.setItem', 'agency-status', defaultItem))
+          tasks.push(kettu.call('ui.setItem', 'agency-route-toggle', defaultItem))
 
           const targets = botManager.getTrackedStatusbarTargets()
           for (const sid of targets.userSessionIds) {
-            const overrideItem = viewsController.buildStatusbarSlotItem({
+            const overrideItem = viewsController.buildRouteToggleSlotItem({
               session: { id: sid, origin: 'user' },
               sessionId: sid,
               settings: currentSettings,
               zh: isZh,
             })
-            tasks.push(kettu.call('ui.setItem', 'agency-status', overrideItem, { session: sid }))
+            tasks.push(
+              kettu.call('ui.setItem', 'agency-route-toggle', overrideItem, { session: sid }),
+            )
           }
           for (const botSess of targets.passiveBotSessions) {
-            const botItem = viewsController.buildStatusbarSlotItem({
+            const botItem = viewsController.buildRouteToggleSlotItem({
               session: botSess,
               sessionId: botSess.id,
               settings: currentSettings,
               zh: isZh,
             })
             tasks.push(
-              kettu.call('ui.setItem', 'agency-status', botItem, { session: botSess.id }),
+              kettu.call('ui.setItem', 'agency-route-toggle', botItem, { session: botSess.id }),
             )
           }
         }
@@ -6610,23 +6660,23 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
         const handedOff = botManager.consumePendingOverrideForNewSession(sessionId)
         if (handedOff) {
           const isZh = currentLocale.toLowerCase().startsWith('zh')
-          const itemForThisSession = viewsController.buildStatusbarSlotItem({
+          const itemForThisSession = viewsController.buildRouteToggleSlotItem({
             session: payload?.session || { id: sessionId, origin: 'user' },
             sessionId,
             settings: currentSettings,
             zh: isZh,
           })
-          const itemForGlobalDefault = viewsController.buildStatusbarSlotItem({
+          const itemForGlobalDefault = viewsController.buildRouteToggleSlotItem({
             session: null,
             sessionId: null,
             settings: currentSettings,
             zh: isZh,
           })
           void kettu
-            .call('ui.setItem', 'agency-status', itemForThisSession, { session: sessionId })
+            .call('ui.setItem', 'agency-route-toggle', itemForThisSession, { session: sessionId })
             .catch(() => {})
           void kettu
-            .call('ui.setItem', 'agency-status', itemForGlobalDefault)
+            .call('ui.setItem', 'agency-route-toggle', itemForGlobalDefault)
             .catch(() => {})
           // Ensure any unvisited passive Bot sessions also stay pinned to DIRECT/直连 after un-scoped reset
           void botManager
@@ -6635,14 +6685,14 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
               const zhNow = currentLocale.toLowerCase().startsWith('zh')
               const { passiveBotSessions } = botManager.getTrackedStatusbarTargets()
               for (const botSess of passiveBotSessions) {
-                const botItem = viewsController.buildStatusbarSlotItem({
+                const botItem = viewsController.buildRouteToggleSlotItem({
                   session: botSess,
                   sessionId: botSess.id,
                   settings: currentSettings,
                   zh: zhNow,
                 })
                 void kettu
-                  .call('ui.setItem', 'agency-status', botItem, { session: botSess.id })
+                  .call('ui.setItem', 'agency-route-toggle', botItem, { session: botSess.id })
                   .catch(() => {})
               }
             })
@@ -6739,16 +6789,14 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
       return { attach: [attachment] }
     })
 
-    // Views, Actions, Slots & Mentions
+    // Views, Actions, Slots & Mentions (req.locale applies to that single answer alone; app.locale owns currentLocale)
     kettu.on('view.data', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       return viewsController.renderView(req)
     })
 
     kettu.on('view.action', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       const res = await viewsController.handleViewAction(req)
       await syncUiIndicators()
       return res
@@ -6756,7 +6804,6 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
 
     kettu.on('action.run', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       const res = await viewsController.handleSearchAction(req)
       await syncUiIndicators()
       return res
@@ -6764,13 +6811,11 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
 
     kettu.on('slot.item', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       return viewsController.renderSlotItem(req)
     })
 
     kettu.on('slot.run', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       const res = await viewsController.handleSlotRun(req)
       await syncUiIndicators()
       return res
@@ -6778,19 +6823,16 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
 
     kettu.on('slot.search', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       return viewsController.handleSlotSearch(req)
     })
 
     kettu.on('mention.search', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       return viewsController.handleMentionSearch(req)
     })
 
     kettu.on('mention.content', async (req) => {
       await ensureInitialized()
-      if (req?.locale) currentLocale = req.locale
       return viewsController.handleMentionContent(req)
     })
 

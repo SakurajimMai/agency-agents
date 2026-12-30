@@ -2637,8 +2637,42 @@ export function createViewsController(deps) {
   }
 
   /**
-   * Builds a strictly valid `SlotItem` for `agency-status` (`statusbar.item`) without `open`
-   * so clicking the bottom pill always triggers `slot.run` (`text <= 80`, `value <= 24`, `detail <= 200`).
+   * Builds the Specialist Directory status pill for `agency-status` (`statusbar.item`, `"view": "catalog-pane"`),
+   * strictly obeying `text <= 80`, `value <= 24`, and `detail <= 200`.
+   * @param {{ zh: boolean }} opts
+   * @returns {import('@kettuai/plugin-api').SlotItem}
+   */
+  function buildCatalogStatusbarSlotItem(opts) {
+    const { zh } = opts
+    const meta = getMeta() || {}
+    const roles = getRoles() || []
+    const totalRoles = Number(meta.totalRoles || roles.length || 284)
+    const snap = botManager.getStateSnapshot()
+    const linkedBotsCount = Number(snap?.linkedHostBotsCount || 0)
+
+    return {
+      id: 'open-catalog-pane',
+      icon: 'list',
+      text: zh ? '专家目录' : 'Specialists',
+      value: clipText(
+        zh ? `${totalRoles} · ${linkedBotsCount} Bot` : `${totalRoles} · ${linkedBotsCount} Bots`,
+        24,
+        true,
+      ),
+      tone: 'info',
+      detail: clipText(
+        zh
+          ? `点击浏览 18 个部门共 ${totalRoles} 位专家角色与 ${linkedBotsCount} 个已关联 Bot`
+          : `Click to browse ${totalRoles} specialists across 18 divisions (${linkedBotsCount} linked Bots)`,
+        200,
+        true,
+      ),
+    }
+  }
+
+  /**
+   * Builds a strictly valid `SlotItem` for `agency-route-toggle` (`statusbar.item`) without `open`
+   * so clicking the bottom toggle pill always triggers `slot.run` (`text <= 80`, `value <= 24`, `detail <= 200`).
    * @param {{
    *   session?: any,
    *   sessionId?: string | null,
@@ -2647,13 +2681,13 @@ export function createViewsController(deps) {
    * }} opts
    * @returns {import('@kettuai/plugin-api').SlotItem}
    */
-  function buildStatusbarSlotItem(opts) {
+  function buildRouteToggleSlotItem(opts) {
     const { session, zh } = opts
     const settings = opts.settings || getSettings() || {}
 
     if (isPassiveSpecialistBotSession(session)) {
       return {
-        id: 'agency-status-bot',
+        id: 'agency-route-bot',
         icon: 'user',
         text: zh ? '专家会话' : 'Specialist Bot',
         value: zh ? '直连' : 'DIRECT',
@@ -2710,7 +2744,7 @@ export function createViewsController(deps) {
 
   /**
    * Single-click instant ON/OFF toggle for the active session (or New Session draft when `session?.id` is absent),
-   * shared across `slot.run` (`id === 'agency-status'`), `action.run` (`toggle-session-routing`), and `view.action`.
+   * shared across `slot.run` (`id === 'agency-route-toggle'`), `action.run` (`toggle-session-routing`), and `view.action`.
    * @param {any} req
    * @returns {Promise<import('@kettuai/plugin-api').SlotRunResult>}
    */
@@ -2735,14 +2769,14 @@ export function createViewsController(deps) {
       const current = botManager.resolveEffectiveRouteConfig(sid, settings)
       const nextEnabled = !current.enabled
       await botManager.setSessionRouteOverride(sid, nextEnabled ? 'on' : 'off')
-      const nextSlotItem = buildStatusbarSlotItem({
+      const nextSlotItem = buildRouteToggleSlotItem({
         session,
         sessionId: sid,
         settings,
         zh,
       })
       // Strictly scope ui.setItem to `{ session: sid }` so other open sessions keep their own badge!
-      await kettu.call('ui.setItem', 'agency-status', nextSlotItem, { session: sid })
+      await kettu.call('ui.setItem', 'agency-route-toggle', nextSlotItem, { session: sid })
       void kettu.call('views.refresh').catch(() => {})
 
       const notice = nextEnabled
@@ -2766,7 +2800,7 @@ export function createViewsController(deps) {
       openSessions.map(async (/** @type {any} */ s) => {
         if (!s || typeof s.id !== 'string' || !s.id.trim()) return
         const existingSid = s.id.trim()
-        const existingItem = buildStatusbarSlotItem({
+        const existingItem = buildRouteToggleSlotItem({
           session: s,
           sessionId: existingSid,
           settings,
@@ -2781,7 +2815,7 @@ export function createViewsController(deps) {
           }
         }
         await kettu
-          .call('ui.setItem', 'agency-status', existingItem, { session: existingSid })
+          .call('ui.setItem', 'agency-route-toggle', existingItem, { session: existingSid })
           .catch(() => {})
       }),
     )
@@ -2790,13 +2824,13 @@ export function createViewsController(deps) {
     const currentDraft = botManager.resolveEffectiveRouteConfig(null, settings)
     const nextEnabled = !currentDraft.enabled
     botManager.setPendingNewSessionOverride(nextEnabled ? 'on' : 'off')
-    const nextDraftSlotItem = buildStatusbarSlotItem({
+    const nextDraftSlotItem = buildRouteToggleSlotItem({
       session: null,
       sessionId: null,
       settings,
       zh,
     })
-    await kettu.call('ui.setItem', 'agency-status', nextDraftSlotItem)
+    await kettu.call('ui.setItem', 'agency-route-toggle', nextDraftSlotItem)
     void kettu.call('views.refresh').catch(() => {})
 
     const draftNotice = nextEnabled
@@ -2810,17 +2844,21 @@ export function createViewsController(deps) {
   }
 
   /**
-   * `slot.item` for `agency-status` (`statusbar.item`)
+   * `slot.item` for `agency-status` (Specialist Directory) and `agency-route-toggle` (per-session ON/OFF toggle)
    * @param {import('@kettuai/plugin-api').SlotItemRequest} req
    * @returns {import('@kettuai/plugin-api').SlotItem}
    */
   function renderSlotItem(req) {
     const zh = isZhLocale(req?.locale)
+    const slotEntryId = String(req?.id || '')
+    if (slotEntryId === 'agency-status') {
+      return buildCatalogStatusbarSlotItem({ zh })
+    }
     const settings = getSettings() || {}
     if (isPassiveSpecialistBotSession(req?.session)) {
       botManager.rememberPassiveBotSession(req.session)
     }
-    return buildStatusbarSlotItem({
+    return buildRouteToggleSlotItem({
       session: req?.session || null,
       sessionId: req?.session?.id || null,
       settings,
@@ -2829,7 +2867,7 @@ export function createViewsController(deps) {
   }
 
   /**
-   * `slot.run` for `agency-status` (`statusbar.item`), `match-specialist` (`composer.action`),
+   * `slot.run` for `agency-route-toggle` (`statusbar.item`), `agency-status`, `match-specialist` (`composer.action`),
    * `dispatch-message` (`message.action`), and `agency-search`.
    * Only passes `params.role` when `text` contains an explicit `@handle`; otherwise passes only the draft
    * (`text` / `draft`) so `dispatch-form` runs `routeMessage` once and applies `settings.minConfidence`!
@@ -2842,8 +2880,12 @@ export function createViewsController(deps) {
     const text = typeof req?.text === 'string' ? req.text.trim() : ''
     const roles = getRoles() || []
 
-    if (slotEntryId === 'agency-status' || req?.slot === 'statusbar.item') {
+    if (slotEntryId === 'agency-route-toggle') {
       return handleToggleSessionRouting(req)
+    }
+
+    if (slotEntryId === 'agency-status') {
+      return { open: { view: 'catalog-pane' } }
     }
 
     if (slotEntryId === 'match-specialist') {
@@ -3051,7 +3093,8 @@ export function createViewsController(deps) {
   return {
     renderView,
     handleViewAction,
-    buildStatusbarSlotItem,
+    buildCatalogStatusbarSlotItem,
+    buildRouteToggleSlotItem,
     renderSlotItem,
     handleSlotRun,
     handleSlotSearch,

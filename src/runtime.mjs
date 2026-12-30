@@ -336,6 +336,10 @@ export function registerPluginRuntime(env) {
         ? `284 专家 · ${snap.linkedHostBotsCount} 已关联 Bot · ${modeText}`
         : `284 roles · ${snap.linkedHostBotsCount} linked Bots · ${modeText}`
 
+      const catalogItem = viewsController.buildCatalogStatusbarSlotItem({
+        zh: isZh,
+      })
+
       /** @type {Promise<unknown>[]} */
       const tasks = [
         kettu.call('status.set', statusLine.slice(0, 120)),
@@ -344,38 +348,41 @@ export function registerPluginRuntime(env) {
           'agency-hub',
           snap.linkedHostBotsCount > 0 ? snap.linkedHostBotsCount : null,
         ),
+        kettu.call('ui.setItem', 'agency-status', catalogItem),
       ]
 
       if (opts.syncStatusbar) {
         await botManager.discoverOpenPassiveBotSessions()
 
-        const defaultItem = viewsController.buildStatusbarSlotItem({
+        const defaultItem = viewsController.buildRouteToggleSlotItem({
           session: null,
           sessionId: null,
           settings: currentSettings,
           zh: isZh,
         })
-        tasks.push(kettu.call('ui.setItem', 'agency-status', defaultItem))
+        tasks.push(kettu.call('ui.setItem', 'agency-route-toggle', defaultItem))
 
         const targets = botManager.getTrackedStatusbarTargets()
         for (const sid of targets.userSessionIds) {
-          const overrideItem = viewsController.buildStatusbarSlotItem({
+          const overrideItem = viewsController.buildRouteToggleSlotItem({
             session: { id: sid, origin: 'user' },
             sessionId: sid,
             settings: currentSettings,
             zh: isZh,
           })
-          tasks.push(kettu.call('ui.setItem', 'agency-status', overrideItem, { session: sid }))
+          tasks.push(
+            kettu.call('ui.setItem', 'agency-route-toggle', overrideItem, { session: sid }),
+          )
         }
         for (const botSess of targets.passiveBotSessions) {
-          const botItem = viewsController.buildStatusbarSlotItem({
+          const botItem = viewsController.buildRouteToggleSlotItem({
             session: botSess,
             sessionId: botSess.id,
             settings: currentSettings,
             zh: isZh,
           })
           tasks.push(
-            kettu.call('ui.setItem', 'agency-status', botItem, { session: botSess.id }),
+            kettu.call('ui.setItem', 'agency-route-toggle', botItem, { session: botSess.id }),
           )
         }
       }
@@ -493,23 +500,23 @@ export function registerPluginRuntime(env) {
       const handedOff = botManager.consumePendingOverrideForNewSession(sessionId)
       if (handedOff) {
         const isZh = currentLocale.toLowerCase().startsWith('zh')
-        const itemForThisSession = viewsController.buildStatusbarSlotItem({
+        const itemForThisSession = viewsController.buildRouteToggleSlotItem({
           session: payload?.session || { id: sessionId, origin: 'user' },
           sessionId,
           settings: currentSettings,
           zh: isZh,
         })
-        const itemForGlobalDefault = viewsController.buildStatusbarSlotItem({
+        const itemForGlobalDefault = viewsController.buildRouteToggleSlotItem({
           session: null,
           sessionId: null,
           settings: currentSettings,
           zh: isZh,
         })
         void kettu
-          .call('ui.setItem', 'agency-status', itemForThisSession, { session: sessionId })
+          .call('ui.setItem', 'agency-route-toggle', itemForThisSession, { session: sessionId })
           .catch(() => {})
         void kettu
-          .call('ui.setItem', 'agency-status', itemForGlobalDefault)
+          .call('ui.setItem', 'agency-route-toggle', itemForGlobalDefault)
           .catch(() => {})
         // Ensure any unvisited passive Bot sessions also stay pinned to DIRECT/直连 after un-scoped reset
         void botManager
@@ -518,14 +525,14 @@ export function registerPluginRuntime(env) {
             const zhNow = currentLocale.toLowerCase().startsWith('zh')
             const { passiveBotSessions } = botManager.getTrackedStatusbarTargets()
             for (const botSess of passiveBotSessions) {
-              const botItem = viewsController.buildStatusbarSlotItem({
+              const botItem = viewsController.buildRouteToggleSlotItem({
                 session: botSess,
                 sessionId: botSess.id,
                 settings: currentSettings,
                 zh: zhNow,
               })
               void kettu
-                .call('ui.setItem', 'agency-status', botItem, { session: botSess.id })
+                .call('ui.setItem', 'agency-route-toggle', botItem, { session: botSess.id })
                 .catch(() => {})
             }
           })
@@ -622,16 +629,14 @@ export function registerPluginRuntime(env) {
     return { attach: [attachment] }
   })
 
-  // Views, Actions, Slots & Mentions
+  // Views, Actions, Slots & Mentions (req.locale applies to that single answer alone; app.locale owns currentLocale)
   kettu.on('view.data', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     return viewsController.renderView(req)
   })
 
   kettu.on('view.action', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     const res = await viewsController.handleViewAction(req)
     await syncUiIndicators()
     return res
@@ -639,7 +644,6 @@ export function registerPluginRuntime(env) {
 
   kettu.on('action.run', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     const res = await viewsController.handleSearchAction(req)
     await syncUiIndicators()
     return res
@@ -647,13 +651,11 @@ export function registerPluginRuntime(env) {
 
   kettu.on('slot.item', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     return viewsController.renderSlotItem(req)
   })
 
   kettu.on('slot.run', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     const res = await viewsController.handleSlotRun(req)
     await syncUiIndicators()
     return res
@@ -661,19 +663,16 @@ export function registerPluginRuntime(env) {
 
   kettu.on('slot.search', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     return viewsController.handleSlotSearch(req)
   })
 
   kettu.on('mention.search', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     return viewsController.handleMentionSearch(req)
   })
 
   kettu.on('mention.content', async (req) => {
     await ensureInitialized()
-    if (req?.locale) currentLocale = req.locale
     return viewsController.handleMentionContent(req)
   })
 

@@ -1460,7 +1460,7 @@ export function createBotManager(deps) {
   }
 
   /**
-   * Tracks user session IDs that have a per-session `ui.setItem('agency-status', ..., { session })`
+   * Tracks user session IDs that have a per-session `ui.setItem('agency-route-toggle', ..., { session })`
    * so `syncUiIndicators()` can re-push their exact badge on global settings/locale/workspace updates.
    * @param {string} sessionId
    */
@@ -1520,9 +1520,9 @@ export function createBotManager(deps) {
     void kettu
       .call(
         'ui.setItem',
-        'agency-status',
+        'agency-route-toggle',
         {
-          id: 'agency-status-bot',
+          id: 'agency-route-bot',
           icon: 'user',
           text: zh ? '专家会话' : 'Specialist Bot',
           value: zh ? '直连' : 'DIRECT',

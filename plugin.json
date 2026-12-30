@@ -440,8 +440,26 @@
           "slot": "statusbar.item",
           "id": "agency-status",
           "title": {
-            "en": "Agency Router",
-            "zh-CN": "专家路由"
+            "en": "Agency Specialists",
+            "zh-CN": "专家目录"
+          },
+          "description": {
+            "en": "Open the 284-specialist Agency directory panel.",
+            "zh-CN": "点击打开 284 位专家角色目录面板。"
+          },
+          "icon": "list",
+          "view": "catalog-pane"
+        },
+        {
+          "slot": "statusbar.item",
+          "id": "agency-route-toggle",
+          "title": {
+            "en": "Agency Auto-Route (ON/OFF)",
+            "zh-CN": "专家路由开关 (ON/OFF)"
+          },
+          "description": {
+            "en": "Click to toggle automatic specialist Bot routing ON or OFF for this session.",
+            "zh-CN": "点击一键切换当前会话的专家自动路由开关 (ON/OFF)。"
           },
           "icon": "sparkles"
         },

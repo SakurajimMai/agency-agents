@@ -605,13 +605,22 @@ test('all 6 views, 6 slots, 4 search actions, and @ mentions render and execute 
   })
   assert.ok(toolCardView)
 
-  // Slots
+  // Slots (both statusbar.item pills + composer.action + message.action + search.source)
   const statusItem = await plugin.hook('slot.item', {
     slot: 'statusbar.item',
     id: 'agency-status',
     locale: 'zh-CN',
   })
-  assert.ok(typeof statusItem?.text === 'string' && statusItem.text.length > 0)
+  assert.equal(statusItem?.text, '专家目录')
+  assert.equal(statusItem?.value, '284 · 9 Bot')
+
+  const routeToggleItem = await plugin.hook('slot.item', {
+    slot: 'statusbar.item',
+    id: 'agency-route-toggle',
+    locale: 'zh-CN',
+  })
+  assert.equal(routeToggleItem?.text, '专家路由')
+  assert.equal(routeToggleItem?.value, 'ON')
 
   const composerSlot = await plugin.hook('slot.run', {
     slot: 'composer.action',
@@ -1170,24 +1179,61 @@ function assertValidStatusbarSlotItem(item, label) {
   assertNoSpatialOrDanglingText(item.detail, `${label}.detail`)
 }
 
-test('two-tier routing control: statusbar ON/OFF SlotItem invariants, passive Bot session guard, and manifest wiring', async () => {
+test('dual statusbar pills: agency-status opens catalog-pane directory while agency-route-toggle controls per-session ON/OFF/DIRECT', async () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8'))
   const ext = manifest.extensions['sh.kettu']
+
   const statusSlot = ext.slots.find((s) => s.id === 'agency-status')
-  assert.ok(statusSlot)
+  assert.ok(statusSlot, 'Expected agency-status statusbar.item slot in plugin.json')
   assert.equal(statusSlot.slot, 'statusbar.item')
-  assert.equal(statusSlot.view, undefined, 'agency-status slot must omit view so clicks fire slot.run')
+  assert.equal(statusSlot.icon, 'list')
+  assert.equal(statusSlot.view, 'catalog-pane', 'agency-status must restore view: "catalog-pane" to open Specialist Directory')
+
+  const toggleSlot = ext.slots.find((s) => s.id === 'agency-route-toggle')
+  assert.ok(toggleSlot, 'Expected agency-route-toggle statusbar.item slot in plugin.json')
+  assert.equal(toggleSlot.slot, 'statusbar.item')
+  assert.equal(toggleSlot.icon, 'sparkles')
+  assert.equal(toggleSlot.view, undefined, 'agency-route-toggle slot must omit view so clicks fire slot.run')
+  assert.equal('view' in toggleSlot, false)
 
   const toggleAction = ext.actions.find((a) => a.id === 'toggle-session-routing')
   assert.ok(toggleAction, 'Expected toggle-session-routing Search action in plugin.json')
   assert.equal(ext.actions.length, 5)
 
-  // 1. Default autoRouteMode: 'auto_handoff' -> ON (tone: 'success', icon: 'sparkles', open: undefined)
+  // 0. agency-status renders Specialist Directory count SlotItem in zh-CN & en, and updates globally when Bots or locale change
   const { plugin } = createHarness({ settings: { autoRouteMode: 'auto_handoff' } })
+  for (const locale of ['zh-CN', 'en']) {
+    const dirItem = await plugin.hook('slot.item', {
+      slot: 'statusbar.item',
+      id: 'agency-status',
+      locale,
+      session: { id: 'sess-user-1', origin: 'user' },
+    })
+    assertValidStatusbarSlotItem(dirItem, `dirItem(${locale})`)
+    assert.equal(dirItem.id, 'open-catalog-pane')
+    assert.equal(dirItem.icon, 'list')
+    assert.equal(dirItem.tone, 'info')
+    assert.equal(dirItem.text, locale === 'zh-CN' ? '专家目录' : 'Specialists')
+    assert.equal(dirItem.value, locale === 'zh-CN' ? '284 · 9 Bot' : '284 · 9 Bots')
+    assert.match(dirItem.detail, /284/)
+    assert.match(dirItem.detail, /18/)
+  }
+
+  // Fallback slot.run on agency-status opens catalog-pane without mutating sessionRouteOverrides
+  const statusFallbackRun = await plugin.hook('slot.run', {
+    slot: 'statusbar.item',
+    id: 'agency-status',
+    locale: 'zh-CN',
+    session: { id: 'sess-user-1', origin: 'user' },
+  })
+  assert.deepEqual(statusFallbackRun, { open: { view: 'catalog-pane' } })
+  assert.equal(plugin.storage.get('sessionRouteOverrides'), undefined)
+
+  // 1. Default autoRouteMode: 'auto_handoff' -> agency-route-toggle renders ON (tone: 'success', icon: 'sparkles', open absent)
   for (const locale of ['zh-CN', 'en']) {
     const onItem = await plugin.hook('slot.item', {
       slot: 'statusbar.item',
-      id: 'agency-status',
+      id: 'agency-route-toggle',
       locale,
       session: { id: 'sess-user-1', origin: 'user' },
     })
@@ -1208,12 +1254,12 @@ test('two-tier routing control: statusbar ON/OFF SlotItem invariants, passive Bo
     for (const locale of ['zh-CN', 'en']) {
       const botItem = await plugin.hook('slot.item', {
         slot: 'statusbar.item',
-        id: 'agency-status',
+        id: 'agency-route-toggle',
         locale,
         session: botSess,
       })
       assertValidStatusbarSlotItem(botItem, `botItem(${botSess.id},${locale})`)
-      assert.equal(botItem.id, 'agency-status-bot')
+      assert.equal(botItem.id, 'agency-route-bot')
       assert.equal(botItem.icon, 'user')
       assert.equal(botItem.tone, 'info')
       assert.equal(botItem.value, locale === 'zh-CN' ? '直连' : 'DIRECT')
@@ -1221,7 +1267,7 @@ test('two-tier routing control: statusbar ON/OFF SlotItem invariants, passive Bo
 
     const botClick = await plugin.hook('slot.run', {
       slot: 'statusbar.item',
-      id: 'agency-status',
+      id: 'agency-route-toggle',
       locale: 'zh-CN',
       session: botSess,
     })
@@ -1232,21 +1278,21 @@ test('two-tier routing control: statusbar ON/OFF SlotItem invariants, passive Bo
   // Dedicated @ag-director bot_main session IS controllable (shows ON/OFF)
   const directorItem = await plugin.hook('slot.item', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'zh-CN',
     session: { id: 'sess-director-main', origin: 'bot_main', title: 'Agency 总调度官 (@ag-director)' },
   })
   assertValidStatusbarSlotItem(directorItem, 'directorItem')
   assert.equal(directorItem.value, 'ON')
 
-  // 3. Global autoRouteMode: 'off' -> OFF (tone: 'neutral', icon: 'lock', open: undefined)
+  // 3. Global autoRouteMode: 'off' -> agency-route-toggle renders OFF while agency-status directory pill remains intact!
   plugin.setSetting('autoRouteMode', 'off')
   await plugin.emit('settings.changed', { key: 'autoRouteMode', secret: false, value: 'off' })
 
   for (const locale of ['zh-CN', 'en']) {
     const offItem = await plugin.hook('slot.item', {
       slot: 'statusbar.item',
-      id: 'agency-status',
+      id: 'agency-route-toggle',
       locale,
       session: { id: 'sess-user-1', origin: 'user' },
     })
@@ -1257,8 +1303,29 @@ test('two-tier routing control: statusbar ON/OFF SlotItem invariants, passive Bo
     assert.equal(offItem.icon, 'lock')
   }
 
-  // Passive Bot sessions remembered by slot.item kept their passive badge even after global settings.changed!
-  assert.equal(plugin.items.get('agency-status/sess-frontend-main')?.value, '直连')
+  // Global agency-status pill is updated and never overridden per session
+  assertValidStatusbarSlotItem(plugin.items.get('agency-status'), 'globalCatalogStatus')
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 9 Bot')
+  assert.equal(plugin.items.get('agency-status/sess-frontend-main'), undefined)
+
+  // Provisioning a new @ag-* Bot or workspace.changed(['bots']) updates global agency-status count (9 -> 10), and app.locale updates its language
+  await plugin.tool(
+    'provision_bot',
+    { role: 'ag-visionos-spatial-engineer', grantProject: true },
+    { session: 'sess-user-1' },
+  )
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 10 Bot')
+  await plugin.emit('workspace.changed', { lists: ['bots'] })
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 10 Bot')
+  await plugin.emit('app.locale', { locale: 'en' })
+  assert.equal(plugin.items.get('agency-status')?.text, 'Specialists')
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 10 Bots')
+  await plugin.emit('app.locale', { locale: 'zh-CN' })
+  assert.equal(plugin.items.get('agency-status')?.text, '专家目录')
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 10 Bot')
+
+  // Passive Bot sessions remembered by slot.item kept their passive badge on agency-route-toggle even after global changes!
+  assert.equal(plugin.items.get('agency-route-toggle/sess-frontend-main')?.value, '直连')
 })
 
 test('per-session toggle OFF isolates Session A while leaving Session B ON (even across syncUiIndicators), and preserves explicit triggers', async () => {
@@ -1266,31 +1333,35 @@ test('per-session toggle OFF isolates Session A while leaving Session B ON (even
   const sessA = { id: 'sess-user-1', origin: 'user' }
   const sessB = { id: 'sess-user-2', origin: 'user' }
 
-  // Click agency-status in Session A -> toggles Session A to OFF
+  // Click agency-route-toggle in Session A -> toggles Session A to OFF
   const toggleOffRes = await plugin.hook('slot.run', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'zh-CN',
     session: sessA,
   })
   assert.match(toggleOffRes?.notice || '', /OFF/)
 
-  // Scoped ui.setItem called ONLY for sess-user-1; un-scoped global agency-status NOT set!
-  const itemA = plugin.items.get('agency-status/sess-user-1')
+  // Scoped ui.setItem called ONLY for sess-user-1 on agency-route-toggle; un-scoped agency-route-toggle NOT set!
+  const itemA = plugin.items.get('agency-route-toggle/sess-user-1')
   assertValidStatusbarSlotItem(itemA, 'scopedItemA')
   assert.equal(itemA.value, 'OFF')
   assert.equal(itemA.tone, 'neutral')
   assert.equal(
-    plugin.items.get('agency-status'),
+    plugin.items.get('agency-route-toggle'),
     undefined,
-    'Per-session toggle must NOT call un-scoped ui.setItem("agency-status")',
+    'Per-session toggle must NOT call un-scoped ui.setItem("agency-route-toggle")',
   )
-  assert.equal(plugin.items.get('agency-status/sess-user-2'), undefined)
+  assert.equal(plugin.items.get('agency-route-toggle/sess-user-2'), undefined)
+  // Meanwhile global agency-status directory pill coexists cleanly without per-session overrides
+  assertValidStatusbarSlotItem(plugin.items.get('agency-status'), 'coexistingCatalogPill')
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 9 Bot')
+  assert.equal(plugin.items.get('agency-status/sess-user-1'), undefined)
 
   // Session B slot.item remains ON
   const slotItemB = await plugin.hook('slot.item', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'zh-CN',
     session: sessB,
   })
@@ -1303,10 +1374,12 @@ test('per-session toggle OFF isolates Session A while leaving Session B ON (even
   await plugin.emit('workspace.changed', { lists: ['bots'] })
   await plugin.emit('app.locale', { locale: 'en' })
 
-  assertValidStatusbarSlotItem(plugin.items.get('agency-status'), 'globalDefaultAfterSync')
-  assert.equal(plugin.items.get('agency-status')?.value, 'ON')
-  assertValidStatusbarSlotItem(plugin.items.get('agency-status/sess-user-1'), 'itemAAfterSync')
-  assert.equal(plugin.items.get('agency-status/sess-user-1')?.value, 'OFF')
+  assertValidStatusbarSlotItem(plugin.items.get('agency-status'), 'catalogAfterLocaleChange')
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 9 Bots')
+  assertValidStatusbarSlotItem(plugin.items.get('agency-route-toggle'), 'globalDefaultAfterSync')
+  assert.equal(plugin.items.get('agency-route-toggle')?.value, 'ON')
+  assertValidStatusbarSlotItem(plugin.items.get('agency-route-toggle/sess-user-1'), 'itemAAfterSync')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'OFF')
 
   // Ordinary technical message in Session A -> skipped (undefined)
   const ordinaryInA = await plugin.hook('session.beforeSend', {
@@ -1381,13 +1454,13 @@ test('when global autoRouteMode is off, toggling Session A ON enables auto_hando
   // Toggle Session A ON
   const toggleOnRes = await plugin.hook('slot.run', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'en',
     session: sessA,
   })
   assert.match(toggleOnRes?.notice || '', /ON/)
 
-  const itemA = plugin.items.get('agency-status/sess-user-1')
+  const itemA = plugin.items.get('agency-route-toggle/sess-user-1')
   assertValidStatusbarSlotItem(itemA, 'promotedItemA')
   assert.equal(itemA.value, 'ON')
   assert.equal(itemA.tone, 'success')
@@ -1406,7 +1479,7 @@ test('when global autoRouteMode is off, toggling Session A ON enables auto_hando
   // Session B remains OFF!
   const itemB = await plugin.hook('slot.item', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'en',
     session: sessB,
   })
@@ -1425,17 +1498,17 @@ test('New Session draft toggle (session: undefined) pins open tabs, applies to f
 
   const draftToggleRes = await plugin.hook('slot.run', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'zh-CN',
   })
   assert.match(draftToggleRes?.notice || '', /新会话.*OFF/)
 
   // Open existing user sessions were pinned to ON so their tabs never flickered to OFF
-  assert.equal(plugin.items.get('agency-status/sess-user-1')?.value, 'ON')
-  assert.equal(plugin.items.get('agency-status/sess-user-2')?.value, 'ON')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'ON')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-user-2')?.value, 'ON')
   // Un-scoped draft pill shows OFF
-  assertValidStatusbarSlotItem(plugin.items.get('agency-status'), 'draftOffPill')
-  assert.equal(plugin.items.get('agency-status')?.value, 'OFF')
+  assertValidStatusbarSlotItem(plugin.items.get('agency-route-toggle'), 'draftOffPill')
+  assert.equal(plugin.items.get('agency-route-toggle')?.value, 'OFF')
 
   // First message sent in brand-new session 'sess-created-from-draft-1' inherits OFF!
   const firstTurnNew1 = await plugin.hook('session.beforeSend', {
@@ -1445,9 +1518,9 @@ test('New Session draft toggle (session: undefined) pins open tabs, applies to f
   })
   assert.equal(firstTurnNew1, undefined, 'First turn of newly created session must inherit pending OFF')
   assert.equal(plugin.storage.get('sessionRouteOverrides')?.['sess-created-from-draft-1'], 'off')
-  assert.equal(plugin.items.get('agency-status/sess-created-from-draft-1')?.value, 'OFF')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-created-from-draft-1')?.value, 'OFF')
   // Global un-scoped statusbar pill reset back to global default ON for future New Sessions!
-  assert.equal(plugin.items.get('agency-status')?.value, 'ON')
+  assert.equal(plugin.items.get('agency-route-toggle')?.value, 'ON')
 
   // Second message in 'sess-created-from-draft-1' stays OFF
   const secondTurnNew1 = await plugin.hook('session.beforeSend', {
@@ -1469,12 +1542,12 @@ test('New Session draft toggle (session: undefined) pins open tabs, applies to f
   const offHarness = createHarness({ settings: { autoRouteMode: 'off' } })
   const draftOnRes = await offHarness.plugin.hook('slot.run', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'zh-CN',
   })
   assert.match(draftOnRes?.notice || '', /新会话.*ON/)
-  assert.equal(offHarness.plugin.items.get('agency-status/sess-user-1')?.value, 'OFF')
-  assert.equal(offHarness.plugin.items.get('agency-status')?.value, 'ON')
+  assert.equal(offHarness.plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'OFF')
+  assert.equal(offHarness.plugin.items.get('agency-route-toggle')?.value, 'ON')
 
   const promotedNewTurn = await offHarness.plugin.hook('session.beforeSend', {
     sessionId: 'sess-draft-on-1',
@@ -1482,8 +1555,8 @@ test('New Session draft toggle (session: undefined) pins open tabs, applies to f
     text: '帮我写一个 React + Tailwind 响应式仪表盘前端组件',
   })
   assert.ok(promotedNewTurn?.attach?.length === 1)
-  assert.equal(offHarness.plugin.items.get('agency-status/sess-draft-on-1')?.value, 'ON')
-  assert.equal(offHarness.plugin.items.get('agency-status')?.value, 'OFF')
+  assert.equal(offHarness.plugin.items.get('agency-route-toggle/sess-draft-on-1')?.value, 'ON')
+  assert.equal(offHarness.plugin.items.get('agency-route-toggle')?.value, 'OFF')
 })
 
 test('Search action toggle-session-routing, Hub view active-session badge/button, and 300-entry storage cap work cleanly', async () => {
@@ -1517,14 +1590,15 @@ test('Search action toggle-session-routing, Hub view active-session badge/button
   assert.equal(noticeOn.actions.length, 3)
   assert.ok(noticeOn.actions.some((a) => a.id === 'toggle-session-routing'))
 
-  // 2. Search action `toggle-session-routing` toggles active context session ON -> OFF
+  // 2. Search action `toggle-session-routing` toggles active context session ON -> OFF on agency-route-toggle
   const searchOff = await plugin.hook('action.run', {
     action: 'toggle-session-routing',
     locale: 'zh-CN',
     context: activeCtx,
   })
   assert.match(searchOff?.notice || '', /OFF/)
-  assert.equal(plugin.items.get('agency-status/sess-user-1')?.value, 'OFF')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'OFF')
+  assert.equal(plugin.items.get('agency-status')?.value, '284 · 9 Bot')
 
   // Verify storage capped strictly to 300 most recent entries, keeping sess-user-1 and evicting oldest
   const persisted = plugin.storage.get('sessionRouteOverrides')
@@ -1548,7 +1622,7 @@ test('Search action toggle-session-routing, Hub view active-session badge/button
   const noticeOff = hubOff.blocks.find((b) => b.id === 'hub-routing-notice')
   assertValidActionList(noticeOff.actions, 3, 'hubOff.notice.actions')
 
-  // 3. Hub view.action `toggle-session-routing` toggles sess-user-1 back OFF -> ON
+  // 3. Hub view.action `toggle-session-routing` toggles sess-user-1 back OFF -> ON on agency-route-toggle
   const hubToggleBackOn = await plugin.hook('view.action', {
     view: 'hub',
     action: 'toggle-session-routing',
@@ -1557,7 +1631,7 @@ test('Search action toggle-session-routing, Hub view active-session badge/button
     context: activeCtx,
   })
   assert.match(hubToggleBackOn?.notice || '', /ON/)
-  assert.equal(plugin.items.get('agency-status/sess-user-1')?.value, 'ON')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'ON')
   assert.equal(plugin.storage.get('sessionRouteOverrides')?.['sess-user-1'], 'on')
 })
 
@@ -1578,23 +1652,28 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
 
   assert.equal(
     coldSettingsHarness.plugin.items.get('agency-status')?.value,
-    'ON',
-    'Un-scoped global default statusbar pill should be ON',
+    '284 · 9 Bot',
+    'Global directory pill on agency-status must render 284 · 9 Bot',
   )
   assert.equal(
-    coldSettingsHarness.plugin.items.get('agency-status/sess-user-1')?.value,
+    coldSettingsHarness.plugin.items.get('agency-route-toggle')?.value,
+    'ON',
+    'Un-scoped global default toggle pill should be ON',
+  )
+  assert.equal(
+    coldSettingsHarness.plugin.items.get('agency-route-toggle/sess-user-1')?.value,
     'OFF',
     'Cold-start settings.changed must preserve persisted OFF override on sess-user-1',
   )
   // Unvisited passive Bot sessions (slot.item was never called!) must be pinned to 直连, never inheriting ON!
   for (const botSid of ['sess-bot-work-1', 'sess-frontend-main', 'sess-leader-main']) {
-    const botPinned = coldSettingsHarness.plugin.items.get(`agency-status/${botSid}`)
+    const botPinned = coldSettingsHarness.plugin.items.get(`agency-route-toggle/${botSid}`)
     assertValidStatusbarSlotItem(botPinned, `coldSettingsBot(${botSid})`)
-    assert.equal(botPinned.id, 'agency-status-bot')
+    assert.equal(botPinned.id, 'agency-route-bot')
     assert.equal(botPinned.value, '直连')
   }
   // Dedicated @ag-director bot_main session must NOT be treated as a passive specialist Bot
-  assert.equal(coldSettingsHarness.plugin.items.get('agency-status/sess-director-main'), undefined)
+  assert.equal(coldSettingsHarness.plugin.items.get('agency-route-toggle/sess-director-main'), undefined)
 
   // 2. Cold-start app.locale immediately after loadPlugin ALSO preserves persisted overrides & unvisited passive Bot sessions!
   const coldLocaleHarness = createHarness({
@@ -1603,12 +1682,13 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
     settings: { autoRouteMode: 'auto_handoff' },
   })
   await coldLocaleHarness.plugin.emit('app.locale', { locale: 'en' })
-  assert.equal(coldLocaleHarness.plugin.items.get('agency-status')?.value, 'ON')
-  assert.equal(coldLocaleHarness.plugin.items.get('agency-status/sess-user-1')?.value, 'OFF')
-  assert.equal(coldLocaleHarness.plugin.items.get('agency-status/sess-bot-work-1')?.value, 'DIRECT')
-  assert.equal(coldLocaleHarness.plugin.items.get('agency-status/sess-frontend-main')?.value, 'DIRECT')
+  assert.equal(coldLocaleHarness.plugin.items.get('agency-status')?.value, '284 · 9 Bots')
+  assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle')?.value, 'ON')
+  assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'OFF')
+  assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-bot-work-1')?.value, 'DIRECT')
+  assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-frontend-main')?.value, 'DIRECT')
 
-  // Newly spawned bot_work session from dispatch_bot is also pinned to DIRECT immediately
+  // Newly spawned bot_work session from dispatch_bot is also pinned to DIRECT immediately on agency-route-toggle
   const dispatched = await coldLocaleHarness.plugin.tool(
     'dispatch_bot',
     { task: 'Optimize PostgreSQL slow query indexes', role: 'ag-database-optimizer' },
@@ -1616,7 +1696,7 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
   )
   assert.ok(dispatched.botSessionId)
   assert.equal(
-    coldLocaleHarness.plugin.items.get(`agency-status/${dispatched.botSessionId}`)?.value,
+    coldLocaleHarness.plugin.items.get(`agency-route-toggle/${dispatched.botSessionId}`)?.value,
     'DIRECT',
   )
 
@@ -1628,12 +1708,12 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
   // Arm New Session draft toggle to OFF (session: undefined)
   await draftIsolationHarness.plugin.hook('slot.run', {
     slot: 'statusbar.item',
-    id: 'agency-status',
+    id: 'agency-route-toggle',
     locale: 'zh-CN',
   })
-  assert.equal(draftIsolationHarness.plugin.items.get('agency-status')?.value, 'OFF')
-  assert.equal(draftIsolationHarness.plugin.items.get('agency-status/sess-user-2')?.value, 'ON')
-  assert.equal(draftIsolationHarness.plugin.items.get('agency-status/sess-bot-work-1')?.value, '直连')
+  assert.equal(draftIsolationHarness.plugin.items.get('agency-route-toggle')?.value, 'OFF')
+  assert.equal(draftIsolationHarness.plugin.items.get('agency-route-toggle/sess-user-2')?.value, 'ON')
+  assert.equal(draftIsolationHarness.plugin.items.get('agency-route-toggle/sess-bot-work-1')?.value, '直连')
 
   // User switches back to pre-existing open tab sess-user-2 and sends a technical message BEFORE sending in New Session
   const preExistingTabTurn = await draftIsolationHarness.plugin.hook('session.beforeSend', {
@@ -1650,7 +1730,7 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
     undefined,
   )
   assert.equal(
-    draftIsolationHarness.plugin.items.get('agency-status')?.value,
+    draftIsolationHarness.plugin.items.get('agency-route-toggle')?.value,
     'OFF',
     'New Session draft pill must remain OFF while pendingNewSessionOverride is still armed',
   )
@@ -1671,12 +1751,12 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
     'off',
   )
   assert.equal(
-    draftIsolationHarness.plugin.items.get('agency-status/sess-genuinely-new-1')?.value,
+    draftIsolationHarness.plugin.items.get('agency-route-toggle/sess-genuinely-new-1')?.value,
     'OFF',
   )
   assert.equal(
-    draftIsolationHarness.plugin.items.get('agency-status')?.value,
+    draftIsolationHarness.plugin.items.get('agency-route-toggle')?.value,
     'ON',
-    'Un-scoped statusbar pill must reset back to global default ON after handoff',
+    'Un-scoped statusbar toggle pill must reset back to global default ON after handoff',
   )
 })
