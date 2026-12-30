@@ -4,18 +4,19 @@
  *
  * Repeatable catalog builder that parses an upstream checkout of
  * https://github.com/msitarzewski/agency-agents (plus `data/i18n-zh-supplement.json`),
- * validates every specialist role against Kettu Bot constraints, and writes
- * `{ meta, roles }` compressed with gzip level 9 to `data/catalog.json.gz`.
+ * validates every specialist role against Kettu Bot constraints, and rebuilds the
+ * human-readable multi-line embedded catalog directly inside `sh.kettu/main.js`
+ * (optionally writing a plain UTF-8 JSON snapshot outside the repository when `--out` is passed).
  *
  * Usage:
- *   node scripts/sync-upstream.mjs [--upstream /path/to/agency-agents] [--out data/catalog.json.gz]
+ *   node scripts/sync-upstream.mjs [--upstream /path/to/agency-agents] [--out /tmp/agency-catalog.json]
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { buildPluginBundle } from './build.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -245,12 +246,18 @@ const STOPWORDS = new Set([
 
 function parseArgs(argv) {
   let upstream = '/tmp/agency-agents-upstream';
-  let out = path.join(REPO_ROOT, 'data/catalog.json.gz');
+  let out = null;
+  let rebuildBundle = true;
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--upstream' && argv[i + 1]) upstream = argv[++i];
     else if (argv[i] === '--out' && argv[i + 1]) out = argv[++i];
+    else if (argv[i] === '--no-build') rebuildBundle = false;
   }
-  return { upstream: path.resolve(upstream), out: path.resolve(out) };
+  return {
+    upstream: path.resolve(upstream),
+    out: out ? path.resolve(out) : null,
+    rebuildBundle,
+  };
 }
 
 export function slugify(value) {
@@ -794,7 +801,7 @@ function validateCatalog(meta, roles) {
   }
 }
 
-export function syncUpstreamCatalog({ upstreamDir, outGzFile }) {
+export async function syncUpstreamCatalog({ upstreamDir, outJsonFile = null, rebuildBundle = true }) {
   const divisionsPath = path.join(upstreamDir, 'divisions.json');
   if (!fs.existsSync(divisionsPath)) {
     throw new Error(`Upstream checkout missing divisions.json at ${divisionsPath}`);
@@ -962,23 +969,36 @@ export function syncUpstreamCatalog({ upstreamDir, outGzFile }) {
 
   validateCatalog(meta, roles);
 
-  const jsonBuffer = Buffer.from(JSON.stringify({ meta, roles }), 'utf8');
-  const gzBuffer = zlib.gzipSync(jsonBuffer, { level: 9 });
+  const jsonText = JSON.stringify({ meta, roles }, null, 2) + '\n';
+  const rawBytes = Buffer.byteLength(jsonText, 'utf8');
 
-  fs.mkdirSync(path.dirname(outGzFile), { recursive: true });
-  fs.writeFileSync(outGzFile, gzBuffer);
+  if (outJsonFile) {
+    if (outJsonFile.endsWith('.gz')) {
+      throw new Error('Refusing to write binary .gz archive; use a plain .json path outside the repo or omit --out');
+    }
+    fs.mkdirSync(path.dirname(outJsonFile), { recursive: true });
+    fs.writeFileSync(outJsonFile, jsonText, 'utf8');
+  }
 
-  return { meta, roles, rawBytes: jsonBuffer.length, gzBytes: gzBuffer.length };
+  let bundleResult = null;
+  if (rebuildBundle) {
+    bundleResult = await buildPluginBundle({ catalog: { meta, roles } });
+  }
+
+  return { meta, roles, rawBytes, bundleBytes: bundleResult ? bundleResult.bytes : 0 };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const args = parseArgs(process.argv);
-  const { meta, roles, rawBytes, gzBytes } = syncUpstreamCatalog({
+  const { meta, roles, rawBytes, bundleBytes } = await syncUpstreamCatalog({
     upstreamDir: args.upstream,
-    outGzFile: args.out,
+    outJsonFile: args.out,
+    rebuildBundle: args.rebuildBundle,
   });
   console.log(
     `Synced ${roles.length} roles across ${meta.totalDivisions} divisions (${meta.packs.length} NEXUS packs): ` +
-    `${(rawBytes / 1024 / 1024).toFixed(2)} MB -> ${(gzBytes / 1024).toFixed(1)} KB (${args.out})`,
+    `catalog JSON ${(rawBytes / 1024 / 1024).toFixed(2)} MB` +
+    (bundleBytes ? ` -> sh.kettu/main.js ${(bundleBytes / 1024 / 1024).toFixed(2)} MB` : '') +
+    (args.out ? ` (snapshot: ${args.out})` : ''),
   );
 }

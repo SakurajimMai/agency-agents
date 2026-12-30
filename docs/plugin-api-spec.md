@@ -73,7 +73,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "agency-agents",
   "displayName": "Agency Agents",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "284 specialist roles auto-routed to Kettu Bots.",
   "license": "MIT",
   "homepage": "https://github.com/SakurajimMai/agency-agents",
@@ -143,7 +143,7 @@ Kettu automatically discovers these files from the package folder on `install_ex
    - `<role-name>` regex: `^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$`, max 32 KB recommended (256 KB hard item cap).
    - Frontmatter (all optional): `name`, `description`, `agent` (agent id or harness name), `model`, `effort`, `skills`, `mcp`. Body is the system/role instructions given to any session or Workflow step started as that role.
    - Shown in **New Session → Agent Picker → Roles** and **Marketplace › Installed › Commands & Roles**.
-   - **Budget Note**: Keep total packaged files across the whole repo **< 400 files** and **< 10 MB** so `marketplace_check` passes Marketplace publishing limits! (`sh.kettu/roles/agency-director.md` ships as the Chief Dispatcher session role while all **284 specialist roles across 18 divisions + 4 NEXUS packs** are compiled into `data/catalog.json.gz` and bundled into `sh.kettu/main.js`, keeping total packaged files around ~27 files).
+   - **Budget Note**: Keep total packaged files across the whole repo **< 400 files** and **< 10 MB** with zero `.gz`/`.zip` binary archives so `marketplace_check` passes Marketplace publishing & human-readability checks! (`sh.kettu/roles/agency-director.md` ships as the Chief Dispatcher session role while all **284 specialist roles across 18 divisions + 4 NEXUS packs** are embedded directly as human-readable multi-line blocks inside `sh.kettu/main.js` and loaded via `scripts/catalog-loader.mjs`, keeping total packaged files at 27 files and ~5.5 MB).
 
 ---
 
@@ -498,10 +498,9 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
 ├── AGENTS.md                            # Kettu plugin loop & workspace rules
 ├── README.md                            # Flagship bilingual (中文 + English) overview & quick start
 ├── assets/
-│   └── icon.png                         # Square PNG icon (<= 512 KB)
+│   └── icon.png                         # Sole binary file: square PNG icon (<= 512 KB)
 ├── data/
-│   ├── catalog.json.gz                  # Level-9 gzipped 284-role / 18-division / 4-NEXUS-pack bilingual catalog
-│   └── i18n-zh-supplement.json          # Simplified Chinese role & specialty supplement
+│   └── i18n-zh-supplement.json          # Plain UTF-8 JSON Simplified Chinese role & specialty supplement
 ├── docs/
 │   ├── USAGE.md                         # Step-by-step usage recipes, scenarios & troubleshooting
 │   ├── ARCHITECTURE.md                  # Maintainer guide, QuickJS lazy bundle & upstream sync pipeline
@@ -524,8 +523,9 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
 │   ├── views.mjs                        # 6 WCAG 2.1 AA views, 7 UI slots, @ mentions & 5 Search actions
 │   └── runtime.mjs                      # Top-level kettu.on(...) hooks & exports.<toolName> handlers
 ├── scripts/
-│   ├── build.mjs                        # Zero-dependency bundler splitting catalog into 3 lazy tiers + binary-search index
-│   └── sync-upstream.mjs                # Repeatable upstream msitarzewski/agency-agents -> data/catalog.json.gz builder
+│   ├── catalog-loader.mjs               # Reconstructs { meta, roles } losslessly from sh.kettu/main.js (or upstream JSON)
+│   ├── build.mjs                        # Zero-dependency readable multi-line bundler (avgLine < 60, maxLine <= 450)
+│   └── sync-upstream.mjs                # Repeatable upstream msitarzewski/agency-agents -> sh.kettu/main.js sync builder
 └── test/
     ├── plugin.test.mjs                  # End-to-end sandbox suite (@kettuai/plugin-api/testing)
     └── router.test.mjs                  # Catalog integrity, bilingual routing accuracy & latency benchmarks

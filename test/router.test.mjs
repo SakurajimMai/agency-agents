@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 
+import { loadCatalog } from '../scripts/catalog-loader.mjs';
 import {
   routeMessage,
   decomposeTeamTask,
@@ -19,16 +19,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const catalogGzPath = path.join(REPO_ROOT, 'data/catalog.json.gz');
-const rawCatalog = JSON.parse(zlib.gunzipSync(fs.readFileSync(catalogGzPath)).toString('utf8'));
-const { meta, roles: fullRoles } = rawCatalog;
+const { meta, roles: fullRoles } = loadCatalog();
 
-// Lightweight runtime index shape (without roleMarkdown), matching sh.kettu/main.js ROLE_INDEX
+// Lightweight runtime index shape (without roleMarkdown), matching sh.kettu/main.js ROLE_HEADS + ROLE_EXTRAS
 const lightweightRoles = fullRoles.map(({ roleMarkdown, ...rest }) => rest);
 
-test('data/catalog.json.gz decompresses cleanly and satisfies all Kettu Bot constraints', () => {
-  const gzStat = fs.statSync(catalogGzPath);
-  assert.ok(gzStat.size > 200_000 && gzStat.size < 2_500_000, `Unexpected gz size: ${gzStat.size}`);
+test('embedded multi-line catalog loads losslessly via catalog-loader without binary archives and satisfies all Kettu Bot constraints', () => {
+  assert.equal(
+    fs.existsSync(path.join(REPO_ROOT, 'data/catalog.json.gz')),
+    false,
+    'Binary data/catalog.json.gz archive must not exist in repository',
+  );
 
   assert.equal(meta.totalRoles, 284);
   assert.equal(meta.totalDivisions, 18);

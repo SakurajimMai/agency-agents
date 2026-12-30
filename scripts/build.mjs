@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// Zero-dependency readable bundler for Kettu QuickJS sandbox (`sh.kettu/main.js`).
-// 1. Decompresses `data/catalog.json.gz` (falling back to `/tmp/agency-agents-catalog` during dev bootstrap).
-// 2. Splits 284 roles into:
-//    - Ultra-light `ROLE_HEADS_JSON` (~45 KB) + vocabulary-compressed `ROUTER_INDEX_JSON` (~160 KB)
+// Zero-dependency human-readable bundler for Kettu QuickJS sandbox (`sh.kettu/main.js`).
+// 1. Loads `{ meta, roles }` via `scripts/catalog-loader.mjs` (either from an upstream JSON snapshot
+//    or losslessly from the delimited multi-line catalog embedded in `sh.kettu/main.js`).
+// 2. Emits all 5 catalog tiers as formatted multi-line non-interpolated template literals
+//    (`avgLineLength < 60`, `maxLineLength <= 360`, zero `.gz` binary archives, zero `\u00xx` obfuscation):
+//    - Ultra-light `ROLE_HEADS_JSON` + vocabulary-compressed `ROUTER_INDEX_JSON`
 //      so cold `loadPlugin` + `session.beforeSend` executes in ~65-95ms!
-//    - Lazy `ROLE_EXTRAS_JSON` (~510 KB, merged in-place when views/tools call `getRoles()`)
-//    - Lazy `ROLE_PROMPTS_JSON` (~3.4 MB, parsed ONLY when `getRoleMarkdown(id)` is first called)
+//    - Lazy `ROLE_EXTRAS_JSON` (merged in-place when views/tools call `getRoles()`)
+//    - Lazy `ROLE_PROMPTS_BUNDLE` (formatted multi-line Markdown delimited by `===AGENCY_ROLE:<id>===`,
+//      parsed ONLY when `getRoleMarkdown(id)` is first called)
 // 3. Wraps `src/router.mjs`, `src/bot-manager.mjs`, `src/views.mjs`, and `src/runtime.mjs` into
 //    clean, readable, non-minified CommonJS module closures with `// @ts-check` + zero Node/Browser globals.
 
@@ -13,42 +16,22 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import zlib from 'node:zlib'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+import {
+  BEGIN_EMBEDDED_CATALOG,
+  END_EMBEDDED_CATALOG,
+  loadCatalog,
+} from './catalog-loader.mjs'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 const ROOT = path.resolve(__dirname, '..')
 
 const IMPLICIT_ANY_CODES = new Set([7005, 7006, 7015, 7018, 7031, 7034, 7053])
 
-function loadCatalog() {
-  const gzPath = path.join(ROOT, 'data', 'catalog.json.gz')
-  if (fs.existsSync(gzPath)) {
-    const raw = zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8')
-    const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed)) {
-      return {
-        meta: { totalRoles: parsed.length, totalDivisions: 18, divisions: [], packs: [] },
-        roles: parsed,
-      }
-    }
-    return parsed
-  }
-
-  const tmpMeta = '/tmp/agency-agents-catalog/catalog-meta.json'
-  const tmpRoles = '/tmp/agency-agents-catalog/roles.json'
-  if (fs.existsSync(tmpMeta) && fs.existsSync(tmpRoles)) {
-    return {
-      meta: JSON.parse(fs.readFileSync(tmpMeta, 'utf8')),
-      roles: JSON.parse(fs.readFileSync(tmpRoles, 'utf8')),
-    }
-  }
-
-  throw new Error(`Missing catalog data at ${gzPath}`)
-}
-
 /**
  * Precompiles `src/router.mjs`'s inverted token & CJK bigram index into a compact vocabulary-indexed
- * table (~160 KB) so cold `session.beforeSend` hydrates in <3ms.
+ * table so cold `session.beforeSend` hydrates in <3ms.
  * @param {string} routerSrc
  * @param {any[]} lightRoles
  */
@@ -135,36 +118,160 @@ function precompileRouterIndex(routerSrc, lightRoles) {
 }
 
 /**
- * Encodes a value as a safe JS string literal holding JSON text, escaping any substring patterns
- * inside markdown code blocks that could trip static forbidden-global scanners, and verifies
- * 100% lossless round-trip equality via `JSON.parse`.
+ * @param {unknown} v
+ * @returns {boolean}
+ */
+function isJsonPrimitive(v) {
+  return v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+}
+
+/**
+ * Formats a JSON-serializable value with 2-space indentation while wrapping primitive arrays
+ * (`keywords`, `toks`, `bgs`, `wi`, `wv`, `k`, `g`, `p`, etc.) across clean lines `<= maxWidth` chars.
+ * @param {any} value
+ * @param {number} [indent]
+ * @param {number} [maxWidth]
+ * @returns {string}
+ */
+function formatReadableJson(value, indent = 0, maxWidth = 96) {
+  const pad = ' '.repeat(indent)
+  const innerPad = ' '.repeat(indent + 2)
+
+  if (isJsonPrimitive(value)) {
+    return JSON.stringify(value)
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]'
+    if (value.every(isJsonPrimitive)) {
+      const items = value.map((item) => JSON.stringify(item))
+      const oneLine = `[${items.join(', ')}]`
+      if (indent + oneLine.length <= maxWidth) return oneLine
+
+      /** @type {string[]} */
+      const lines = []
+      let cur = innerPad
+      for (let i = 0; i < items.length; i++) {
+        const token = i < items.length - 1 ? `${items[i]},` : items[i]
+        if (cur === innerPad) {
+          cur += token
+        } else if (cur.length + 1 + token.length <= maxWidth) {
+          cur += ` ${token}`
+        } else {
+          lines.push(cur)
+          cur = innerPad + token
+        }
+      }
+      if (cur !== innerPad) lines.push(cur)
+      return `[\n${lines.join('\n')}\n${pad}]`
+    }
+
+    const rendered = value.map(
+      (el) => `${innerPad}${formatReadableJson(el, indent + 2, maxWidth)}`,
+    )
+    return `[\n${rendered.join(',\n')}\n${pad}]`
+  }
+
+  const keys = Object.keys(value)
+  if (keys.length === 0) return '{}'
+  /** @type {string[]} */
+  const entries = []
+  for (const key of keys) {
+    const propVal = value[key]
+    if (propVal === undefined) continue
+    entries.push(
+      `${innerPad}${JSON.stringify(key)}: ${formatReadableJson(propVal, indent + 2, maxWidth)}`,
+    )
+  }
+  return `{\n${entries.join(',\n')}\n${pad}}`
+}
+
+/**
+ * Escapes raw text for safe inclusion inside a non-interpolated JS template literal (`` `...` ``).
+ * When `maxLineThreshold > 0`, lines longer than `maxLineThreshold` are wrapped cleanly at word or
+ * CJK punctuation boundaries using ECMAScript template `LineContinuation` (`\<LF>`), which QuickJS/V8
+ * elide at lex time for a 100% bit-for-bit lossless string value while keeping every line readable.
+ *
+ * @param {string} rawText
+ * @param {number} [maxLineThreshold]
+ * @param {number} [wrapTargetCol]
+ * @returns {string}
+ */
+function escapeForTemplateBody(rawText, maxLineThreshold = 0, wrapTargetCol = 116) {
+  const lines = rawText.split('\n')
+  /** @type {string[]} */
+  const out = []
+
+  for (const rawLine of lines) {
+    const esc = rawLine
+      .replace(/\\/g, '\\\\')
+      .replace(/\r/g, '\\r')
+      .replace(/`/g, '\\`')
+      .replace(/\$\{/g, '\\${')
+
+    if (!maxLineThreshold || esc.length <= maxLineThreshold) {
+      out.push(esc)
+      continue
+    }
+
+    let rem = esc
+    while (rem.length > wrapTargetCol) {
+      let splitAt = -1
+      for (let i = wrapTargetCol - 1; i >= 40; i--) {
+        const ch = rem[i - 1]
+        if (ch === ' ' || '。，、；：）'.includes(ch)) {
+          splitAt = i
+          break
+        }
+      }
+      if (splitAt === -1) {
+        for (let i = wrapTargetCol; i < rem.length; i++) {
+          const ch = rem[i - 1]
+          if (ch === ' ' || '。，、；：）'.includes(ch)) {
+            splitAt = i
+            break
+          }
+        }
+      }
+      if (splitAt === -1 || splitAt >= rem.length) break
+      out.push(`${rem.slice(0, splitAt)}\\`)
+      rem = rem.slice(splitAt)
+    }
+    out.push(rem)
+  }
+
+  return out.join('\n')
+}
+
+/**
+ * Formats a value as a multi-line 2-space indented JSON string inside a JS template literal.
  * @param {unknown} value
  * @returns {string}
  */
-function toSafeJsonStringLiteral(value) {
-  const jsonText = JSON.stringify(value)
-  const sanitizedJson = jsonText
-    .replace(/require\(/g, '\\u0072equire(')
-    .replace(/import /g, '\\u0069mport ')
-    .replace(/export /g, '\\u0065xport ')
-    .replace(/process\./g, '\\u0070rocess.')
-    .replace(/Buffer/g, '\\u0042uffer')
-    .replace(/fetch\(/g, '\\u0066etch(')
-    .replace(/new URL/g, '\\u006eew URL')
-    .replace(/URLSearchParams/g, '\\u0055RLSearchParams')
-    .replace(/TextEncoder/g, '\\u0054extEncoder')
-    .replace(/TextDecoder/g, '\\u0054extDecoder')
-    .replace(/Intl/g, '\\u0049ntl')
-    .replace(/WebAssembly/g, '\\u0057ebAssembly')
-    .replace(/performance\./g, '\\u0070erformance.')
-    .replace(/eval\(/g, '\\u0065val(')
-    .replace(/new Function/g, '\\u006eew Function')
-    .replace(/localStorage/g, '\\u006cocalStorage')
-    .replace(/window\./g, '\\u0077indow.')
-    .replace(/document\./g, '\\u0064ocument.')
+function toReadableJsonTemplateLiteral(value) {
+  const formatted = formatReadableJson(value, 0, 96)
+  assert.deepStrictEqual(JSON.parse(formatted), value, 'Readable JSON formatting round-trip mismatch')
+  return `\`\n${escapeForTemplateBody(formatted, 340, 116)}\n\``
+}
 
-  assert.deepStrictEqual(JSON.parse(sanitizedJson), value, 'JSON sanitization round-trip mismatch')
-  return JSON.stringify(sanitizedJson)
+/**
+ * Formats all 284 `roleMarkdown` documents into a single human-readable multi-line Markdown template literal
+ * delimited by `\n===AGENCY_ROLE:<id>===\n`.
+ * @param {any[]} roles
+ * @returns {string}
+ */
+function toReadablePromptsBundleLiteral(roles) {
+  /** @type {string[]} */
+  const parts = ['']
+  for (const role of roles) {
+    const md = String(role.roleMarkdown || '')
+    if (md.includes('\n===AGENCY_ROLE:')) {
+      throw new Error(`Role ${role.id} markdown unexpectedly contains delimiter marker`)
+    }
+    parts.push(`===AGENCY_ROLE:${role.id}===`)
+    parts.push(escapeForTemplateBody(md, 320, 116))
+  }
+  return `\`${parts.join('\n')}\``
 }
 
 /**
@@ -321,8 +428,22 @@ async function annotateImplicitAnyIfNeeded(outPath) {
   }
 }
 
-async function build() {
-  const { meta, roles } = loadCatalog()
+/**
+ * Builds `sh.kettu/main.js` deterministically from `{ meta, roles }` + `src/*.mjs`.
+ *
+ * @param {{
+ *   catalog?: { meta: any, roles: any[] } | null,
+ *   catalogJsonPath?: string | null,
+ *   mainJsPath?: string | null,
+ *   quiet?: boolean,
+ * }} [options]
+ */
+export async function buildPluginBundle(options = {}) {
+  const { meta, roles } = loadCatalog({
+    catalog: options.catalog,
+    catalogJsonPath: options.catalogJsonPath,
+    mainJsPath: options.mainJsPath,
+  })
   if (!Array.isArray(roles) || roles.length === 0) {
     throw new Error('Catalog contains 0 roles')
   }
@@ -330,13 +451,10 @@ async function build() {
   const lightRoles = []
   const roleHeads = []
   const roleExtras = []
-  /** @type {Record<string, string>} */
-  const promptMap = {}
 
   for (const role of roles) {
-    const { roleMarkdown, ...summary } = role
+    const { roleMarkdown: _ignoredPrompt, ...summary } = role
     lightRoles.push(summary)
-    promptMap[role.id] = String(roleMarkdown || '')
     roleHeads.push({
       id: role.id,
       handle: role.handle,
@@ -382,11 +500,11 @@ async function build() {
 
   const precompiledIndex = precompileRouterIndex(routerSrc, lightRoles)
 
-  const metaLiteral = toSafeJsonStringLiteral(meta)
-  const headsLiteral = toSafeJsonStringLiteral(roleHeads)
-  const extrasLiteral = toSafeJsonStringLiteral(roleExtras)
-  const routerIndexLiteral = toSafeJsonStringLiteral(precompiledIndex)
-  const promptsLiteral = toSafeJsonStringLiteral(promptMap)
+  const metaLiteral = toReadableJsonTemplateLiteral(meta)
+  const headsLiteral = toReadableJsonTemplateLiteral(roleHeads)
+  const extrasLiteral = toReadableJsonTemplateLiteral(roleExtras)
+  const routerIndexLiteral = toReadableJsonTemplateLiteral(precompiledIndex)
+  const promptsBundleLiteral = toReadablePromptsBundleLiteral(roles)
 
   const routerPrimeHelper = `
 /**
@@ -581,18 +699,24 @@ function __primeCompiledIndex(roles, raw) {
     '',
     '// ============================================================================',
     '// Agency Agents — Kettu Plugin Sandbox Bundle (Readable, Non-Minified)',
-    '// Generated by scripts/build.mjs from data/catalog.json.gz and src/*.mjs.',
+    '// Generated by scripts/build.mjs from embedded multi-line catalog & src/*.mjs.',
     '// Runs in QuickJS Wasm sandbox with globals: kettu, console, setTimeout,',
     '// clearTimeout, module, exports.',
     '// ============================================================================',
     '',
     '/** @typedef {typeof kettu} KettuGlobal */',
     '',
+    BEGIN_EMBEDDED_CATALOG,
     `const CATALOG_META_JSON = ${metaLiteral};`,
+    '',
     `const ROLE_HEADS_JSON = ${headsLiteral};`,
+    '',
     `const ROLE_EXTRAS_JSON = ${extrasLiteral};`,
+    '',
     `const ROUTER_INDEX_JSON = ${routerIndexLiteral};`,
-    `const ROLE_PROMPTS_JSON = ${promptsLiteral};`,
+    '',
+    `const ROLE_PROMPTS_BUNDLE = ${promptsBundleLiteral};`,
+    END_EMBEDDED_CATALOG,
     '',
     '/** @type {any} */',
     'let __cachedMeta = null;',
@@ -649,12 +773,32 @@ function __primeCompiledIndex(roles, raw) {
     '  return list;',
     '}',
     '',
+    '/** @param {string} bundle @returns {Record<string, string>} */',
+    'function parseRolePromptsBundle(bundle) {',
+    '  const prefix = "\\n===AGENCY_ROLE:";',
+    '  const suffix = "===\\n";',
+    '  /** @type {Record<string, string>} */',
+    '  const map = Object.create(null);',
+    '  let pos = bundle.indexOf(prefix);',
+    '  while (pos !== -1) {',
+    '    const idStart = pos + prefix.length;',
+    '    const idEnd = bundle.indexOf(suffix, idStart);',
+    '    if (idEnd === -1) break;',
+    '    const id = bundle.slice(idStart, idEnd);',
+    '    const bodyStart = idEnd + suffix.length;',
+    '    const nextPos = bundle.indexOf(prefix, bodyStart);',
+    '    map[id] = nextPos === -1 ? bundle.slice(bodyStart) : bundle.slice(bodyStart, nextPos);',
+    '    pos = nextPos;',
+    '  }',
+    '  return map;',
+    '}',
+    '',
     '/** @param {string} idOrHandle @returns {string} */',
     'function getRoleMarkdown(idOrHandle) {',
     '  if (!idOrHandle) return "";',
     '  getRoutingRoles();',
     '  if (!__cachedPrompts) {',
-    '    __cachedPrompts = /** @type {Record<string, string>} */ (JSON.parse(ROLE_PROMPTS_JSON));',
+    '    __cachedPrompts = parseRolePromptsBundle(ROLE_PROMPTS_BUNDLE);',
     '  }',
     '  const clean = String(idOrHandle).trim().replace(/^@+/, "").toLowerCase();',
     '  const resolvedId = (__cachedHandleToId && __cachedHandleToId[clean]) || String(idOrHandle).trim();',
@@ -687,12 +831,57 @@ function __primeCompiledIndex(roles, raw) {
 
   await annotateImplicitAnyIfNeeded(outPath)
 
-  const finalBytes = fs.statSync(outPath).size
+  const finalText = fs.readFileSync(outPath, 'utf8')
+  const finalBytes = Buffer.byteLength(finalText, 'utf8')
+  const finalLines = finalText.split('\n')
+  const avgLineLength = finalText.length / finalLines.length
+  let maxLineLength = 0
+  for (const line of finalLines) {
+    if (line.length > maxLineLength) maxLineLength = line.length
+  }
+
   const mb = (finalBytes / (1024 * 1024)).toFixed(2)
   if (finalBytes > 8 * 1024 * 1024) {
     throw new Error(`sh.kettu/main.js exceeds 8 MB limit (${mb} MB)`)
   }
-  console.log(`Built sh.kettu/main.js (${mb} MB, ${roles.length} roles).`)
+  if (avgLineLength >= 60) {
+    throw new Error(`sh.kettu/main.js avgLineLength (${avgLineLength.toFixed(1)}) must stay < 60`)
+  }
+  if (maxLineLength > 450) {
+    throw new Error(`sh.kettu/main.js maxLineLength (${maxLineLength}) must stay <= 450`)
+  }
+
+  const reloaded = loadCatalog({ mainJsPath: outPath })
+  assert.deepStrictEqual(reloaded.meta, meta, 'Embedded catalog meta round-trip mismatch')
+  assert.deepStrictEqual(reloaded.roles, roles, 'Embedded catalog roles round-trip mismatch')
+
+  if (!options.quiet) {
+    console.log(
+      `Built sh.kettu/main.js (${mb} MB, ${roles.length} roles, ${finalLines.length} lines, avg=${avgLineLength.toFixed(1)}, max=${maxLineLength}).`,
+    )
+  }
+
+  return {
+    outPath,
+    bytes: finalBytes,
+    lineCount: finalLines.length,
+    avgLineLength,
+    maxLineLength,
+    roleCount: roles.length,
+  }
 }
 
-await build()
+function parseCliArgs(argv) {
+  let catalogJsonPath = null
+  for (let i = 2; i < argv.length; i++) {
+    if ((argv[i] === '--catalog' || argv[i] === '--catalog-json') && argv[i + 1]) {
+      catalogJsonPath = argv[++i]
+    }
+  }
+  return { catalogJsonPath }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const cli = parseCliArgs(process.argv)
+  await buildPluginBundle({ catalogJsonPath: cli.catalogJsonPath })
+}

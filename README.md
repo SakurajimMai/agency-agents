@@ -1,4 +1,4 @@
-# Agency Agents for Kettu · Agency 专家团队插件
+# Agency Agents for Kettu · Agency 专家团队插件 (`v0.1.1`)
 
 > **18 大专业部门 · 284 位领域专家 AI 角色 · 4 套 NEXUS 实战团队剧本 · `< 5 ms` 本地双语意图路由 · 原生 Kettu Bot 派发**
 >
@@ -45,7 +45,7 @@
 git clone https://github.com/SakurajimMai/agency-agents.git
 cd agency-agents
 
-# 如修改了 src/*.mjs 或 data/catalog.json.gz，使用零外部依赖构建脚本重新打包 sh.kettu/main.js：
+# 如修改了 src/*.mjs，使用零外部依赖构建脚本重新打包可读的多行 sh.kettu/main.js：
 npm run build
 ```
 
@@ -257,9 +257,9 @@ Underneath the message composer, two statusbar pills give you instant visibility
 - **[`docs/plugin-api-spec.md`](docs/plugin-api-spec.md)**：`@kettuai/plugin-api` v1.1.0 接口约束与插件设计规范。
 
 ```bash
-npm run build   # 从 data/catalog.json.gz + src/*.mjs 构建可读的非混淆 sh.kettu/main.js (< 8 MB)
+npm run build   # 从多行内嵌目录 (scripts/catalog-loader.mjs) + src/*.mjs 构建可读非混淆 sh.kettu/main.js (< 8 MB)
 npm run check   # 基于 jsconfig.json 与 @kettuai/plugin-api/index.d.ts 执行严格类型检查
-node --test     # 运行全部 20 项零外部依赖沙箱与双语路由基准测试
+node --test     # 运行全部 21 项零外部依赖沙箱、可读性审计与双语路由基准测试
 ```
 
 ---

@@ -25,6 +25,6 @@ SOFTWARE.
 Upstream Specialist Catalog Attribution:
 
 The 284 specialist AI role definitions and 4 NEXUS operational playbooks
-compiled in `data/catalog.json.gz` are adapted from The Agency
+embedded in `sh.kettu/main.js` are adapted from The Agency
 (https://github.com/msitarzewski/agency-agents), Copyright (c) Michael
 Sitarzewski and contributors, distributed under the MIT License.

@@ -3,6 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { loadPlugin } from '@kettuai/plugin-api/testing'
+import {
+  BEGIN_EMBEDDED_CATALOG,
+  END_EMBEDDED_CATALOG,
+  loadCatalog,
+} from '../scripts/catalog-loader.mjs'
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -1759,4 +1764,128 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
     'ON',
     'Un-scoped statusbar toggle pill must reset back to global default ON after handoff',
   )
+})
+
+test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avgLineLength < 60, maxLineLength <= 500, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
+  // 1. Walk every non-ignored file in repository: assets/icon.png must be the ONLY binary file!
+  const binaryFiles = []
+  let totalFiles = 0
+  let totalBytes = 0
+
+  function walkRepo(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name === '.git' || ent.name === 'node_modules') continue
+      const fullPath = path.join(dir, ent.name)
+      const relPath = path.relative(PLUGIN_ROOT, fullPath).split(path.sep).join('/')
+      const lst = fs.lstatSync(fullPath)
+      assert.equal(lst.isSymbolicLink(), false, `Symlinks forbidden in plugin repo: ${relPath}`)
+      if (lst.isDirectory()) {
+        walkRepo(fullPath)
+        continue
+      }
+      totalFiles += 1
+      totalBytes += lst.size
+      assert.equal(
+        /\.(?:gz|zip|tar|tgz|bz2|xz|zst|wasm|bin|exe|dll|so|dylib)$/i.test(relPath),
+        false,
+        `Forbidden binary/archive file in plugin repo: ${relPath}`,
+      )
+      const buf = fs.readFileSync(fullPath)
+      if (buf.includes(0)) {
+        binaryFiles.push(relPath)
+      }
+    }
+  }
+  walkRepo(PLUGIN_ROOT)
+
+  assert.deepEqual(
+    binaryFiles,
+    ['assets/icon.png'],
+    `Expected assets/icon.png to be the sole binary file, found: ${binaryFiles.join(', ')}`,
+  )
+  assert.ok(totalFiles < 400, `Expected < 400 packaged files, got ${totalFiles}`)
+  assert.ok(totalBytes < 10 * 1024 * 1024, `Expected < 10 MB total repo size, got ${totalBytes}`)
+
+  // 2. Anti-minification readability metrics on sh.kettu/main.js
+  const mainJsPath = path.join(PLUGIN_ROOT, 'sh.kettu', 'main.js')
+  const mainJsText = fs.readFileSync(mainJsPath, 'utf8')
+  const mainJsBytes = Buffer.byteLength(mainJsText, 'utf8')
+  const mainJsLines = mainJsText.split('\n')
+  const avgLineLength = mainJsText.length / mainJsLines.length
+  let maxLineLength = 0
+  for (const line of mainJsLines) {
+    if (line.length > maxLineLength) maxLineLength = line.length
+  }
+
+  assert.ok(mainJsBytes < 8 * 1024 * 1024, `sh.kettu/main.js exceeds 8 MB: ${mainJsBytes}`)
+  assert.ok(
+    avgLineLength < 60,
+    `Expected sh.kettu/main.js avgLineLength < 60, got ${avgLineLength.toFixed(2)}`,
+  )
+  assert.ok(
+    maxLineLength <= 500,
+    `Expected sh.kettu/main.js maxLineLength <= 500, got ${maxLineLength}`,
+  )
+  assert.equal(
+    /\\u00(?:57ebAssembly|72equire|69mport|65xport|70rocess|42uffer|66etch)/.test(mainJsText),
+    false,
+    'sh.kettu/main.js must not contain \\u00xx obfuscation escapes',
+  )
+  assert.ok(mainJsText.includes('===AGENCY_ROLE:ag-frontend-developer==='))
+
+  // 3. Executable JS code outside BEGIN_EMBEDDED_CATALOG..END_EMBEDDED_CATALOG has zero Node/DOM globals
+  const startIdx = mainJsText.indexOf(BEGIN_EMBEDDED_CATALOG)
+  const endIdx = mainJsText.indexOf(END_EMBEDDED_CATALOG, startIdx)
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'Missing embedded catalog delimiters in sh.kettu/main.js')
+  const executableCode =
+    mainJsText.slice(0, startIdx) + mainJsText.slice(endIdx + END_EMBEDDED_CATALOG.length)
+
+  const forbiddenExecutablePatterns = [
+    /\brequire\s*\(/,
+    /^\s*import\s+/m,
+    /\bprocess\./,
+    /\bBuffer\b/,
+    /\bfetch\s*\(/,
+    /\bnew\s+URL\b/,
+    /\bURLSearchParams\b/,
+    /\bTextEncoder\b/,
+    /\bTextDecoder\b/,
+    /\bIntl\b/,
+    /\bWebAssembly\b/,
+    /\beval\s*\(/,
+    /\bnew\s+Function\b/,
+    /\blocalStorage\b/,
+    /\bwindow\./,
+    /\bdocument\./,
+  ]
+  for (const re of forbiddenExecutablePatterns) {
+    assert.equal(
+      re.test(executableCode),
+      false,
+      `Forbidden non-QuickJS global matched in executable code: ${re}`,
+    )
+  }
+
+  // 4. Verify runtime get_role returns exact lossless roleMarkdown matching catalog-loader across boundary & complex roles
+  const { roles } = loadCatalog()
+  assert.equal(roles.length, 284)
+  const { plugin } = createHarness()
+  const sampleIds = [
+    roles[0].id,
+    'ag-frontend-developer',
+    'ag-china-network-engineer',
+    'ag-fedramp-rmf-compliance-eng',
+    'ag-network-engineer',
+    roles[roles.length - 1].id,
+  ]
+  for (const roleId of sampleIds) {
+    const expectedRole = roles.find((r) => r.id === roleId)
+    assert.ok(expectedRole, `Missing ${roleId} in catalog`)
+    const detail = await plugin.tool('get_role', { role: roleId, includePrompt: true })
+    assert.equal(
+      detail.roleMarkdown,
+      expectedRole.roleMarkdown,
+      `Runtime roleMarkdown mismatch on ${roleId}`,
+    )
+  }
 })
