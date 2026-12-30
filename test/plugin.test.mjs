@@ -130,7 +130,7 @@ function createHarness(overrides = {}) {
     locale: overrides.locale ?? 'zh-CN',
     settings: {
       autoRouteMode: 'auto_handoff',
-      minConfidence: 35,
+      minConfidence: 55,
       autoProvisionBots: true,
       reuseExistingHostBots: true,
       defaultBotAgent: '',
@@ -848,26 +848,39 @@ test('WCAG 2.1 AA: explicit bilingual status badges (<=40 chars), localized work
       params: { division: 'all', showAll: '1' },
       locale,
     })
-    for (const block of fullHub.blocks) {
+    const validateHubBlock = (block, prefix = `hub(${locale})`) => {
       if (block.type === 'heading') {
-        assertValidBadges(block.badges, locale, `hub(${locale}).${block.id}`)
-        assertNoSpatialOrDanglingText(block.description, `hub(${locale}).${block.id}.description`)
+        assertValidBadges(block.badges, locale, `${prefix}.${block.id}`)
+        assertNoSpatialOrDanglingText(block.description, `${prefix}.${block.id}.description`)
+      }
+      if (block.type === 'text') {
+        assertNoSpatialOrDanglingText(block.text, `${prefix}.${block.id}.text`)
       }
       if (block.type === 'buttons') {
-        assertValidActionList(block.actions, 12, `hub(${locale}).${block.id}`)
+        assertValidActionList(block.actions, 12, `${prefix}.${block.id}`)
+      }
+      if (block.type === 'disclosure') {
+        assertNoSpatialOrDanglingText(block.title, `${prefix}.${block.id}.title`)
+        assertNoSpatialOrDanglingText(block.note, `${prefix}.${block.id}.note`)
+        if (locale === 'zh-CN' && block.note) {
+          assert.ok(!RAW_EN_STATUS_IN_ZH_RE.test(block.note), `Raw English status in zh-CN disclosure note "${block.note}"`)
+        }
+        for (const child of block.blocks || []) {
+          validateHubBlock(child, `${prefix}.${block.id}`)
+        }
       }
       if (block.type === 'notice' || block.type === 'empty') {
-        assertNoSpatialOrDanglingText(block.text || block.description, `hub(${locale}).${block.id}`)
-        assertValidActionList(block.actions, 4, `hub(${locale}).${block.id}.actions`)
+        assertNoSpatialOrDanglingText(block.text || block.description, `${prefix}.${block.id}`)
+        assertValidActionList(block.actions, 4, `${prefix}.${block.id}.actions`)
       }
       if (block.type === 'table') {
         for (const row of block.rows) {
-          assertValidActionList(row.actions, 4, `hub(${locale}).${block.id}.${row.id}`)
+          assertValidActionList(row.actions, 4, `${prefix}.${block.id}.${row.id}`)
           for (const [colKey, cell] of Object.entries(row.cells)) {
             if (cell && typeof cell === 'object') {
               const valStr = String(cell.value)
-              assertNoSpatialOrDanglingText(valStr, `hub(${locale}).${block.id}.${row.id}.${colKey}`)
-              assertNoSpatialOrDanglingText(cell.note, `hub(${locale}).${block.id}.${row.id}.${colKey}.note`)
+              assertNoSpatialOrDanglingText(valStr, `${prefix}.${block.id}.${row.id}.${colKey}`)
+              assertNoSpatialOrDanglingText(cell.note, `${prefix}.${block.id}.${row.id}.${colKey}.note`)
               if (colKey === 'bot' || colKey === 'status') {
                 assert.ok(valStr.length <= 40, `Table badge cell "${valStr}" > 40 chars`)
                 assert.ok(!valStr.startsWith('→'), `Bare arrow in table cell "${valStr}"`)
@@ -879,6 +892,9 @@ test('WCAG 2.1 AA: explicit bilingual status badges (<=40 chars), localized work
           }
         }
       }
+    }
+    for (const block of fullHub.blocks) {
+      validateHubBlock(block)
     }
 
     for (const roleId of [
@@ -1335,7 +1351,7 @@ test('dual statusbar pills: agency-status opens catalog-pane directory while age
 })
 
 test('per-session toggle OFF isolates Session A while leaving Session B ON (even across syncUiIndicators), and preserves explicit triggers', async () => {
-  const { plugin } = createHarness({ settings: { autoRouteMode: 'auto_handoff', minConfidence: 35 } })
+  const { plugin } = createHarness({ settings: { autoRouteMode: 'auto_handoff', minConfidence: 55 } })
   const sessA = { id: 'sess-user-1', origin: 'user' }
   const sessB = { id: 'sess-user-2', origin: 'user' }
 
@@ -1647,7 +1663,7 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
   const coldSettingsHarness = createHarness({
     locale: 'zh-CN',
     storage: { sessionRouteOverrides: { 'sess-user-1': 'off' } },
-    settings: { autoRouteMode: 'auto_handoff', minConfidence: 35 },
+    settings: { autoRouteMode: 'auto_handoff', minConfidence: 55 },
   })
   coldSettingsHarness.plugin.setSetting('minConfidence', 45)
   await coldSettingsHarness.plugin.emit('settings.changed', {
@@ -1767,12 +1783,179 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
   )
 })
 
-test('Marketplace v0.1.2 readability & binary-free audit: zero .gz archives, avgLineLength < 60, maxLineLength <= 450, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
-  // 0. Manifest & package version parity check
+test('v0.1.3 regression: beforeSend false-positive immunity, hub-director-disclosure UI de-emphasis, and @ag-director switchboard Bot + get_role', async () => {
+  const { plugin, createdBots, updatedBots, readWorkCalls } = createHarness()
+
+  // 1. Both real false-positive prompts + single generic words + unknown @ag-* mentions must return undefined in session.beforeSend
+  const falsePositivePrompts = [
+    '你刚刚说的创建一个独立的 @ag-director 总调度官 Bot 还需要这个功能吗',
+    '帮我做这两项减法与防误触优化（弱化 @ag-director 入口 + 修复单泛词 Bot 误触发并调优阈值）',
+    'bot',
+    '机器人',
+    '这个 @ag-unknown-xyz 插件的开关和阈值怎么设置？',
+  ]
+  for (const promptText of falsePositivePrompts) {
+    const hookRes = await plugin.hook('session.beforeSend', {
+      sessionId: 'sess-user-1',
+      session: { id: 'sess-user-1', origin: 'user' },
+      text: promptText,
+    })
+    assert.equal(
+      hookRes,
+      undefined,
+      `Expected session.beforeSend to skip false-positive prompt: "${promptText}"`,
+    )
+  }
+
+  // Even if a prompt has technical content AND mentions @ag-director, when session routing is OFF it must NOT bypass OFF!
+  await plugin.hook('slot.run', {
+    slot: 'statusbar.item',
+    id: 'agency-route-toggle',
+    locale: 'zh-CN',
+    session: { id: 'sess-user-2', origin: 'user' },
+  })
+  const directorMentionWhileOff = await plugin.hook('session.beforeSend', {
+    sessionId: 'sess-user-2',
+    session: { id: 'sess-user-2', origin: 'user' },
+    text: '在 @ag-director 之外聊聊 React + Tailwind 性能',
+  })
+  assert.equal(
+    directorMentionWhileOff,
+    undefined,
+    'Mentioning @ag-director must not act as an explicit 284-role trigger when session routing is OFF',
+  )
+
+  // Meanwhile genuine domain prompts in session 1 (ON) route cleanly at >= 60% confidence (> 55% default)
+  for (const [domainPrompt, expectedSnippet] of [
+    ['帮我优化这个 React + Tailwind 组件的渲染性能', /@frontend/],
+    ['排查 PostgreSQL 慢查询和索引', /@dba/],
+    ['做一次 WCAG 2.1 AA 无障碍审计', /ag-section-508-a11y|ag-accessibility-auditor/],
+  ]) {
+    const res = await plugin.hook('session.beforeSend', {
+      sessionId: 'sess-user-1',
+      session: { id: 'sess-user-1', origin: 'user' },
+      text: domainPrompt,
+    })
+    assert.ok(res?.attach?.length === 1, `Expected genuine domain prompt to route: "${domainPrompt}"`)
+    assert.match(res.attach[0].text, expectedSnippet)
+  }
+
+  // 2. Hub first-screen de-emphasis of @ag-director + optional collapsed disclosure + plugin-status optional label
+  for (const locale of ['zh-CN', 'en']) {
+    const hub = await plugin.hook('view.data', { view: 'hub', params: {}, locale })
+    const setupButtons = hub.blocks.find((b) => b.id === 'hub-setup-buttons')
+    assert.ok(setupButtons, 'Expected hub-setup-buttons block')
+    assert.equal(
+      setupButtons.actions.some((a) => a.id === 'create-director'),
+      false,
+      'create-director must not appear in primary hub-setup-buttons row',
+    )
+    assert.equal(setupButtons.actions[0].id, 'sync-host-bots')
+    assert.equal(setupButtons.actions[0].primary, true)
+
+    const disclosure = hub.blocks.find((b) => b.id === 'hub-director-disclosure')
+    assert.ok(disclosure, 'Expected hub-director-disclosure block in hub')
+    assert.equal(disclosure.type, 'disclosure')
+    assert.equal(disclosure.open, false)
+    assert.equal(disclosure.icon, 'user')
+    assert.equal(
+      disclosure.title,
+      locale === 'zh-CN'
+        ? '可选高级功能：外部渠道总调度官 Bot (@ag-director)'
+        : 'Optional: External Channel Switchboard Bot (@ag-director)',
+    )
+    const discButtons = disclosure.blocks.find((b) => b.id === 'hub-director-buttons')
+    assert.ok(discButtons && discButtons.type === 'buttons')
+    assertValidActionList(discButtons.actions, 4, `hub-director-buttons(${locale})`)
+    assert.equal(discButtons.actions[0].id, 'create-director')
+
+    const statusCard = await plugin.hook('view.data', { view: 'plugin-status', params: {}, locale })
+    assertValidActionList(statusCard.actions, 12, `plugin-status(${locale})`)
+    const createDirStatusAct = statusCard.actions.find((a) => a.id === 'create-director')
+    assert.ok(createDirStatusAct)
+    assert.equal(
+      createDirStatusAct.label,
+      locale === 'zh-CN'
+        ? '可选：创建 @ag-director 外部总入口'
+        : 'Optional: Create @ag-director Switchboard',
+    )
+  }
+
+  // 3. @ag-director get_role + provision_bot with host-wide computer grant & external-channel ROLE.md
+  const preDirector = await plugin.tool('get_role', { role: 'ag-director', includePrompt: true })
+  assert.equal(preDirector.id, 'ag-director')
+  assert.equal(preDirector.handle, '@ag-director')
+  assert.equal(
+    preDirector.botStatus.botReady,
+    false,
+    'Dedicated @ag-director status must be false before @ag-director is created even if @leader exists',
+  )
+  assert.ok(preDirector.roleMarkdown.includes('agency_agents__route_task'))
+  assert.ok(preDirector.roleMarkdown.includes('handoff_to_bot'))
+  assert.ok(preDirector.roleMarkdown.length <= 20000)
+
+  // Provision @ag-director from headless/external context (no session) -> receives host-wide computer grant!
+  const provisionedDir = await plugin.tool('provision_bot', { role: 'ag-director' })
+  assert.equal(provisionedDir.ok, true)
+  assert.equal(provisionedDir.created, true)
+  assert.equal(provisionedDir.handle, '@ag-director')
+  assert.equal(createdBots.length, 1)
+  const dirCreateInput = createdBots[0].input
+  assert.equal(dirCreateInput.handle, 'ag-director')
+  assert.ok(Array.isArray(dirCreateInput.grants) && dirCreateInput.grants.length >= 1)
+  assert.deepEqual(dirCreateInput.grants[0], {
+    kind: 'computer',
+    hostId: null,
+    level: 'commands',
+  })
+  assert.ok(dirCreateInput.roleMarkdown.includes('agency_agents__route_task'))
+  assert.ok(dirCreateInput.roleMarkdown.length <= 20000)
+
+  // Repeat with forceUpdate: true when unchanged -> guarded against no-op update_bot
+  const dirNoOp = await plugin.tool('provision_bot', { role: '@ag-director', forceUpdate: true })
+  assert.equal(dirNoOp.updated, false)
+  assert.equal(updatedBots.length, 0)
+
+  // get_role({ role: 'ag-director' }) & role-detail now reflect live provisioned @ag-director Bot and recent work
+  const postDirector = await plugin.tool('get_role', { role: '@ag-director', includePrompt: true })
+  assert.equal(postDirector.botStatus.botReady, true)
+  assert.equal(postDirector.botStatus.targetHandle, '@ag-director')
+  assert.equal(postDirector.botStatus.botId, provisionedDir.botId)
+  assert.equal(postDirector.botStatus.source, 'agency')
+  assert.ok(Array.isArray(postDirector.recentWork) && postDirector.recentWork.length > 0)
+  assert.ok(readWorkCalls.some((c) => c.input.botId === provisionedDir.botId))
+
+  const dirDetailView = await plugin.hook('view.data', {
+    view: 'role-detail',
+    params: { role: 'ag-director' },
+    locale: 'zh-CN',
+  })
+  assert.match(dirDetailView.title, /总调度官/)
+  assert.ok(dirDetailView.body.includes('agency_agents__route_task'))
+
+  // When defaultProjectGrantLevel is 'none', provision_bot({ role: 'ag-director' }) omits grants
+  const noGrantHarness = createHarness({ settings: { defaultProjectGrantLevel: 'none' } })
+  await noGrantHarness.plugin.tool('provision_bot', { role: 'ag-director' })
+  assert.equal(noGrantHarness.createdBots.length, 1)
+  assert.equal(noGrantHarness.createdBots[0].input.grants, undefined)
+})
+
+test('Marketplace v0.1.3 readability & binary-free audit: zero .gz archives, avgLineLength < 60, maxLineLength <= 450, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
+  // 0. Manifest & package version parity + Marketplace budget check
   const pluginManifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8'))
   const packageJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8'))
-  assert.equal(pluginManifest.version, '0.1.2')
+  assert.equal(pluginManifest.version, '0.1.3')
   assert.equal(packageJson.version, pluginManifest.version)
+  assert.equal(pluginManifest.description.length, 47)
+  assert.equal(pluginManifest.locales.en.description.length, 47)
+  assert.equal(pluginManifest.locales['zh-CN'].description.length, 24)
+  const kettuExt = pluginManifest.extensions['sh.kettu']
+  assert.equal(kettuExt.description.en.length, 47)
+  assert.equal(kettuExt.description['zh-CN'].length, 24)
+  assert.ok(Array.isArray(kettuExt.tags) && kettuExt.tags.length === 9 && kettuExt.tags.length <= 12)
+  const minConfSetting = kettuExt.settings.find((s) => s.key === 'minConfidence')
+  assert.equal(minConfSetting?.default, 55)
+  assert.equal(fs.existsSync(path.join(PLUGIN_ROOT, 'CHANGELOG.md')), true)
 
   // 1. Walk every non-ignored file in repository: assets/icon.png must be the ONLY binary file!
   const binaryFiles = []

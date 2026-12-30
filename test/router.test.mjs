@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { loadCatalog } from '../scripts/catalog-loader.mjs';
 import {
+  GENERIC_META_TOKENS,
   routeMessage,
   decomposeTeamTask,
   searchRoles,
@@ -124,6 +125,20 @@ test('conversational skip filter skips short acknowledgements and greetings in C
 test('routeMessage accurately routes 30+ Chinese, English, and mixed specialist prompts', () => {
   const cases = [
     // Chinese & mixed prompts
+    {
+      query: '帮我优化这个 React + Tailwind 组件的渲染性能',
+      expected: ['ag-frontend-developer'],
+      hostBot: 'frontend',
+    },
+    {
+      query: '排查 PostgreSQL 慢查询和索引',
+      expected: ['ag-database-optimizer'],
+      hostBot: 'dba',
+    },
+    {
+      query: '做一次 WCAG 2.1 AA 无障碍审计',
+      expected: ['ag-section-508-a11y', 'ag-accessibility-auditor'],
+    },
     {
       query: '帮我写一个 React 虚拟列表组件并优化 Core Web Vitals 页面性能',
       expected: ['ag-frontend-developer'],
@@ -280,7 +295,7 @@ test('routeMessage accurately routes 30+ Chinese, English, and mixed specialist 
       tc.expected.includes(res.primary.role.handle),
       `For "${tc.query}", expected ${tc.expected.join('/')} but got ${res.primary.role.handle} (conf=${res.confidence}, kws=${res.primary.matchedKeywords.join(',')})`,
     );
-    assert.ok(res.confidence >= 45 && res.confidence <= 100, `Unexpected confidence ${res.confidence}`);
+    assert.ok(res.confidence >= 60 && res.confidence <= 100, `Unexpected confidence ${res.confidence} for "${tc.query}"`);
     if (tc.hostBot) {
       assert.equal(res.primary.suggestedHostBot, tc.hostBot, `Expected hostBotAffinity '${tc.hostBot}' for ${res.primary.role.handle}`);
     }
@@ -307,6 +322,70 @@ test('routeMessage supports explicit @ag-handle mentions, /agency commands, divi
   setDefaultCatalog(lightweightRoles, meta.packs);
   const viaDefault = routeMessage('帮我写一篇小红书种草爆款笔记');
   assert.equal(viaDefault.primary.role.handle, 'ag-xiaohongshu-specialist');
+});
+
+test('v0.1.3 anti-false-positive: default minConfidence 55%, GENERIC_META_TOKENS suppression, and @ag-director meta-question immunity', () => {
+  const requiredMetaTokens = [
+    'bot', 'bots', 'agent', 'agents', 'ai', 'plugin', 'plugins', 'kettu',
+    'role', 'roles', 'task', 'tasks', 'code', 'app', 'system', 'tool', 'tools',
+    'feature', 'features', 'setting', 'settings', 'router', 'routing',
+    'dispatch', 'handoff', 'mode', 'threshold', 'button',
+    '机器人', '智能体', '插件', '角色', '功能', '任务', '设置', '总调度官',
+    '开关', '阈值', '路由', '派发', '入口', '按钮', '版本', '更新记录',
+  ];
+  for (const tok of requiredMetaTokens) {
+    assert.ok(GENERIC_META_TOKENS.has(tok), `Missing required GENERIC_META_TOKENS entry: "${tok}"`);
+  }
+
+  for (const genericWord of requiredMetaTokens) {
+    const res = routeMessage(genericWord, lightweightRoles);
+    assert.equal(
+      res.shouldRoute,
+      false,
+      `Generic meta-word "${genericWord}" must not route (got ${res.primary?.role?.handle} at ${res.confidence}%)`,
+    );
+    assert.ok(
+      res.confidence <= 20,
+      `Generic meta-word "${genericWord}" confidence ${res.confidence}% exceeded 20% cap`,
+    );
+    assert.ok(
+      res.reason === 'generic_only' || res.reason === 'no_match',
+      `Unexpected reason "${res.reason}" for generic meta-word "${genericWord}"`,
+    );
+  }
+
+  const falsePositiveSentences = [
+    '你刚刚说的创建一个独立的 @ag-director 总调度官 Bot 还需要这个功能吗',
+    '帮我做这两项减法与防误触优化（弱化 @ag-director 入口 + 修复单泛词 Bot 误触发并调优阈值）',
+    '更新一下插件的更新记录和版本号',
+    '帮我看看这个 bot 的设置和开关',
+    'what does this kettu plugin bot button do?',
+  ];
+  for (const sentence of falsePositiveSentences) {
+    const resDefault = routeMessage(sentence, lightweightRoles);
+    assert.equal(
+      resDefault.shouldRoute,
+      false,
+      `Expected shouldRoute=false for meta-sentence "${sentence}" (got ${resDefault.primary?.role?.handle} at ${resDefault.confidence}%)`,
+    );
+    assert.ok(
+      resDefault.confidence < 25,
+      `Expected confidence < 25 for "${sentence}", got ${resDefault.confidence}`,
+    );
+    // Even if minConfidence is lowered to 10, generic_only candidates must never auto-route
+    const resLowMin = routeMessage(sentence, lightweightRoles, { minConfidence: 10 });
+    assert.equal(resLowMin.shouldRoute, false, `Expected generic_only immunity at minConfidence=10 for "${sentence}"`);
+  }
+
+  // Mentioning @ag-director alongside a real 284-specialist @ag-* handle still resolves the real specialist
+  const mixedExplicit = routeMessage(
+    '不用创建 @ag-director，直接让 @ag-frontend-developer 帮我优化这个组件',
+    lightweightRoles,
+  );
+  assert.equal(mixedExplicit.shouldRoute, true);
+  assert.equal(mixedExplicit.reason, 'explicit_handle');
+  assert.equal(mixedExplicit.explicitHandle, 'ag-frontend-developer');
+  assert.equal(mixedExplicit.primary.role.handle, 'ag-frontend-developer');
 });
 
 test('decomposeTeamTask identifies multi-role cross-division tasks and matches NEXUS packs', () => {

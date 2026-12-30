@@ -1,203 +1,208 @@
-# Agency Agents 架构设计与维护者指南 (`ARCHITECTURE.md` · `v0.1.2`)
+# Agency 专家团队架构设计与维护者指南（ARCHITECTURE.md）
 
-本文档面向插件贡献者与维护者，详细说明 **Agency Agents (`agency-agents`)** 的目录结构、QuickJS 沙箱三级懒加载打包机制、双语毫秒级路由引擎、Bot 生命周期与单会话隔离设计、上游角色库同步流水线以及测试与发布门禁。
+> 本文档面向插件贡献者与维护者，说明 **Agency 专家团队（`agency-agents` v0.1.3）** 的模块边界、QuickJS 沙箱三级懒加载编译机制、双语离线打分与防误触模型、Bot 生命周期与单会话隔离不变量、上游同步流水线及发布检查标准。项目总览请参阅 [`README.md`](../README.md)，用户操作指南请参阅 [`docs/USAGE.md`](./USAGE.md)，版本变更记录请参阅 [`CHANGELOG.md`](../CHANGELOG.md)。
 
 ---
 
-## 1. 仓库目录结构 · Repository Layout
+## 目录
+
+1. [仓库目录与职责划分](#1-仓库目录与职责划分)
+2. [开发环境铁律：禁止裸跑 npm install](#2-开发环境铁律禁止裸跑-npm-install)
+3. [QuickJS 沙箱边界与三级懒加载编译架构](#3-quickjs-沙箱边界与三级懒加载编译架构)
+4. [双语意图打分、泛词抑制与团队拆解模型](#4-双语意图打分泛词抑制与团队拆解模型)
+5. [Bot 生命周期、跨项目授权与单会话状态隔离](#5-bot-生命周期跨项目授权与单会话状态隔离)
+6. [上游角色库同步流水线](#6-上游角色库同步流水线)
+7. [WCAG 2.1 AA 声明式视图与无障碍规范](#7-wcag-21-aa-声明式视图与无障碍规范)
+8. [构建、验证与插件市场发布门禁](#8-构建验证与插件市场发布门禁)
+
+---
+
+## 1. 仓库目录与职责划分
 
 ```text
 agency-agents/
 ├── plugin.json                      # Agent Plugins 1.1.0 清单 (extensions["sh.kettu"], format: 1, api: 1)
-├── package.json                     # 构建、类型检查与测试脚本（零运行时外部 npm 依赖）
+├── package.json                     # 构建、类型检查与测试脚本（零运行时第三方依赖）
 ├── jsconfig.json                    # TypeScript CommonJS + ES2022 严格检查 sh.kettu/**/*.js
-├── LICENSE                          # MIT 开源协议（含上游 msitarzewski/agency-agents 致谢署名）
-├── AGENTS.md                        # Kettu 插件开发循环与工作区铁律
-├── README.md                        # 中英双语旗舰说明文档
+├── CHANGELOG.md                     # 版本更新日志 (v0.1.0 - v0.1.3)
+├── README.md                        # 项目架构、路由机制、安装与配置总览
+├── AGENTS.md                        # Kettu 插件开发循环与仓库约束
+├── LICENSE                          # MIT 开源协议（含上游 msitarzewski/agency-agents 署名）
 ├── assets/
-│   └── icon.png                     # 插件唯一二进制资产：方形 PNG 图标 (<= 512 KB)
+│   └── icon.png                     # 唯一二进制文件：方形 PNG 插件图标 (<= 512 KB)
 ├── data/
-│   └── i18n-zh-supplement.json      # 简体中文角色译名、简介与本土化领域关键词补充词典（纯文本 UTF-8 JSON）
+│   └── i18n-zh-supplement.json      # 简体中文角色译名、简介与本土化领域关键词补充词典
+├── docs/
+│   ├── USAGE.md                     # 分步使用手册与故障排查
+│   ├── ARCHITECTURE.md              # 本架构设计与维护者指南
+│   ├── plugin-api-spec.md           # @kettuai/plugin-api v1.1.0 接口与契约参考
+│   └── assets/
+│       ├── architecture.svg         # 深色分层架构矢量图（纯 UTF-8 XML）
+│       └── routing-flow.svg         # 路由防误触门禁与三级 Bot 解析流水线矢量图
 ├── scripts/
-│   ├── catalog-loader.mjs           # 从 sh.kettu/main.js 多行内嵌目录块（或上游 JSON 快照）无损加载 { meta, roles }
-│   ├── build.mjs                    # 零外部依赖可读打包器：生成多行非混淆 sh.kettu/main.js (avgLine < 60, maxLine <= 450)
-│   └── sync-upstream.mjs            # 可重复执行的上游 msitarzewski/agency-agents 同步与 Kettu 约束校验器
+│   ├── catalog-loader.mjs           # 从 sh.kettu/main.js 内嵌目录块无损还原 { meta, roles }
+│   ├── build.mjs                    # 零依赖可读打包器：生成非混淆多行 sh.kettu/main.js
+│   └── sync-upstream.mjs            # 上游 msitarzewski/agency-agents 同步与 Kettu 约束校验器
 ├── src/
-│   ├── router.mjs                   # 纯 ES2022 中英双语意图打分器、短回复过滤、NEXUS 多角色拆解与检索
-│   ├── bot-manager.mjs              # 宿主机 Bot 亲和匹配、按需创建/同步、handoff_to_bot、read_bot_work 与单会话开关持久化
-│   ├── views.mjs                    # WCAG 2.1 AA 合规的 6 个声明式视图、7 个 UI 插槽、@提及与 5 项全局搜索动作
-│   └── runtime.mjs                  # 顶层同步注册 kettu.on(...) 事件钩子与 exports.<toolName> Agent 工具处理器
-├── sh.kettu/                        # Kettu 宿主沙箱唯一入口与静态扩展目录（严禁放入未声明的杂项子目录）
-│   ├── main.js                      # 由 scripts/build.mjs 生成的单文件多行可读 CommonJS 脚本 (~4.7 MB < 8 MB)
+│   ├── router.mjs                   # 纯 ES2022 双语打分器、GENERIC_META_TOKENS 抑制与多角色拆解
+│   ├── bot-manager.mjs              # 宿主 Bot 亲和、按需创建、跨项目 computer 授权与单会话开关存储
+│   ├── views.mjs                    # 6 个 WCAG 2.1 AA 声明式视图、7 个插槽、@提及与 5 项搜索动作
+│   └── runtime.mjs                  # 顶层同步注册事件监听器与 5 个 Agent 工具导出
+├── sh.kettu/                        # Kettu 宿主唯一沙箱入口与静态扩展目录
+│   ├── main.js                      # 编译产物：单文件多行可读 CommonJS (~4.79 MB < 8 MB)
 │   ├── commands/
-│   │   ├── agency.md                # /agency <task> 单任务路由派发命令
-│   │   ├── agency-team.md           # /agency-team <goal> 跨部门 2-5 专家并行协同命令
-│   │   └── agency-hire.md           # /agency-hire <specialist> 搜索并创建角色 / 部门 / NEXUS 团队包命令
+│   │   ├── agency.md                # /agency 单任务路由派发命令
+│   │   ├── agency-team.md           # /agency-team 跨部门 2-5 专家并行协同命令
+│   │   └── agency-hire.md           # /agency-hire 检索并创建角色 / 部门 / NEXUS 团队包命令
 │   └── roles/
-│       └── agency-director.md       # Agency Director (@ag-director) 首席专家调度总监会话角色
+│       └── agency-director.md       # Agency Director (@ag-director) 首席调度总监会话角色
 ├── skills/
 │   └── agency-router/
-│       └── SKILL.md                 # 自动向宿主所有智能体公开的 Agency 路由与原生 handoff_to_bot 协同协议
-├── docs/
-│   ├── USAGE.md                     # 用户分步使用手册与故障排查指南
-│   ├── ARCHITECTURE.md              # 本架构设计与维护者指南
-│   └── plugin-api-spec.md           # @kettuai/plugin-api v1.1.0 接口参考与设计规范
+│       └── SKILL.md                 # 工作区智能体路由附件响应与原生 handoff_to_bot 协同协议
 └── test/
-    ├── plugin.test.mjs              # 基于 @kettuai/plugin-api/testing 的端到端沙箱集成、UI 无障碍与回归测试
-    └── router.test.mjs              # 284 角色目录契约校验、30+ 中英混合路由准确率与 <10ms 延迟基准测试
+    ├── plugin.test.mjs              # 沙箱端到端集成、防误触回归、UI 无障碍与可读性/扫描测试
+    └── router.test.mjs              # 284 角色目录契约、36 项双语路由准确率、泛词抑制与延迟基准测试
 ```
 
 ---
 
-## 2. 关键开发铁律：切勿运行裸 `npm install`
+## 2. 开发环境铁律：禁止裸跑 `npm install`
 
-> [!CAUTION]
-> **切勿在仓库根目录直接运行裸 `npm install`！**
->
-> `@kettuai/plugin-api` 是由 Kettu 的 `create_plugin` 工具直接写入本地 `node_modules/@kettuai/plugin-api/`（包含 `index.d.ts`、`capabilities.json`、`kettu-tools.json`、`testing.mjs`、`checks.mjs` 等零外部依赖模块），**并未发布到公共 npm 仓库**。直接运行 `npm install` 会因在 npmjs.org 找不到 `@kettuai/plugin-api` 而报错，甚至可能破坏本地 `node_modules/@kettuai/plugin-api` 目录。
->
-> - `scripts/catalog-loader.mjs`、`scripts/build.mjs`、`scripts/sync-upstream.mjs` 与 `test/*.test.mjs` **全部仅使用 Node.js 内置标准库**（`node:fs`、`node:path`、`node:assert`、`node:test`、`node:vm`），无需安装任何第三方运行时依赖即可直接运行。
+> **注意**：请勿在仓库根目录直接执行裸 `npm install`。`@kettuai/plugin-api` 由 Kettu 的 `create_plugin` 工具直接注入本地 `node_modules/@kettuai/plugin-api/`（包含 `index.d.ts`、`capabilities.json`、`kettu-tools.json`、`testing.mjs`、`checks.mjs` 等零依赖本地模块），并未发布在公共 npm 仓库。直接运行 `npm install` 会因远程仓库不存在该包而报错。`scripts/*.mjs` 与 `test/*.test.mjs` 全部仅调用 Node.js 标准库（`node:fs`、`node:path`、`node:assert`、`node:test`），可直接运行。
 
 ---
 
-## 3. QuickJS Wasm 沙箱约束与三级懒加载编译架构
+## 3. QuickJS 沙箱边界与三级懒加载编译架构
 
-### 3.1 QuickJS 沙箱执行边界
-Kettu 在编译为 WebAssembly 的 QuickJS 引擎中运行 `sh.kettu/main.js`：
-1. **仅存在 6 个全局对象**：`kettu`、`console`、`setTimeout`、`clearTimeout`、`module`、`exports`。不存在任何 Node.js（`require`、`process`、`Buffer`）或浏览器（`fetch`、`URL`、`TextEncoder`、`Intl`、`window`、`document`）全局变量，且禁止 `eval` 与 `new Function`。
-2. **顶层同步注册**：所有 `kettu.on(...)` 监听器与 `exports.<toolName>` 必须在脚本顶层同步完成注册，顶层严禁耗时计算或 `await`。
-3. **100% 人类可读多行非混淆要求（零二进制归档）**：为方便 Kettu Marketplace 人工安全审计，仓库不附带任何 `.gz` / `.zip` 二进制压缩包（`assets/icon.png` 为唯一二进制文件），且 `sh.kettu/main.js` 中的代码与内嵌角色目录全部格式化为清晰的多行缩进 JSON 与多行原始 Markdown（`avgLineLength < 60`，`maxLineLength <= 450`，单文件体积约 `4.7 MB < 8 MB`，仓库总体积 `< 6 MB < 10 MB`）。
-4. **耗时硬红线**：`session.beforeSend` 钩子的总墙钟时限（**含冷启动脚本加载时间**）为 **`500 ms`**（同步 CPU 切片上限 `500 ms`）。
+### 3.1 QuickJS Wasm 运行时约束
+1. **全局环境最小集**：`sh.kettu/main.js` 仅拥有 `kettu`、`console`、`setTimeout`、`clearTimeout`、`module`、`exports` 6 个全局绑定；严禁引用任何 Node.js（`require`、`process`、`Buffer`）或浏览器（`fetch`、`URL`、`TextEncoder`、`Intl`、`window`、`document`）对象，严禁使用 `eval`、`new Function` 或动态 `import()`。
+2. **顶层同步监听注册**：所有 `kettu.on(...)` 事件处理器与 `exports.<toolName>` 必须在脚本加载顶层同步注册完毕，顶层不得执行耗时解析或异步等待。
+3. **零二进制归档与可读多行代码**：仓库不保存任何 `.gz` / `.zip` 二进制压缩档，`assets/icon.png` 为唯一二进制文件；`sh.kettu/main.js` 全文保持 2 空格缩进 JSON 与多行原始 Markdown（`avgLineLength < 60`，`maxLineLength <= 450`，体积 `< 8 MB`）。
+4. **`500 ms` 钩子墙钟硬时限**：`session.beforeSend` 包含冷启动脚本加载在内的总墙钟时限为 `500 ms`。
 
-### 3.2 三级懒加载目录 + 预排序二分查找索引 (`scripts/build.mjs`)
+### 3.2 三级按需懒加载目录与预排序整数二分索引（`scripts/build.mjs`）
 
-如果在插件冷启动时一次性对包含 284 份完整 `ROLE.md`（约 `4 MB` 文本）做全量解析并在运行时构建倒排索引 Map，冷启动耗时将接近或突破 `500 ms` 预算。为此，`scripts/build.mjs` 在构建期通过 `scripts/catalog-loader.mjs` 读取 284 角色目录，并将其拆分为 `// === BEGIN_EMBEDDED_CATALOG ===` 与 `// === END_EMBEDDED_CATALOG ===` 之间的 **三个按需解析多行模板字面量层级 + 预编译词表二分索引**：
+<p align="center"><img src="./assets/architecture.svg" alt="三级懒加载目录与沙箱编排架构" width="100%"></p>
 
 ```mermaid
 flowchart LR
     Loader["scripts/catalog-loader.mjs (284 角色 + 18 部门 + 4 NEXUS 包)"] --> Build["scripts/build.mjs"]
     Src["src/{router,bot-manager,views,runtime}.mjs"] --> Build
 
-    Build --> T1["Tier 1 (冷启动热路径 <5ms):<br>多行缩进 CATALOG_META_JSON + ROLE_HEADS_JSON<br>+ ROUTER_INDEX_JSON (<=96列自动折行整数数组)"]
-    Build --> T2["Tier 2 (视图/搜索/@提及按需合并):<br>多行缩进 ROLE_EXTRAS_JSON (双语简介/关键词/头像)"]
-    Build --> T3["Tier 3 (创建 Bot / 详情页按需解析):<br>多行原始 Markdown ROLE_PROMPTS_BUNDLE<br>(===AGENCY_ROLE:<id>=== 分隔)"]
+    Build --> T1["Tier 1 (冷启动热路径 <5ms):<br>CATALOG_META_JSON + ROLE_HEADS_JSON<br>+ ROUTER_INDEX_JSON (预排序整数数组)"]
+    Build --> T2["Tier 2 (视图/搜索/@提及按需合并):<br>ROLE_EXTRAS_JSON (双语简介/触发词/头像)"]
+    Build --> T3["Tier 3 (创建 Bot / 详情页按需解析):<br>ROLE_PROMPTS_BUNDLE (===AGENCY_ROLE:<id>=== 分隔)"]
 
-    T1 --> Main["sh.kettu/main.js (~4.7 MB 多行人类可读 CommonJS)"]
+    T1 --> Main["sh.kettu/main.js (~4.79 MB 多行可读 CommonJS)"]
     T2 --> Main
     T3 --> Main
 ```
 
 1. **Tier 1 — `getRoutingRoles()` + `__primeCompiledIndex()`（`session.beforeSend` 极速路径）**：
-   - 仅解析 `ROLE_HEADS_JSON`（仅含 `id`、`handle`、`name`、`nameZh`、`division`、`hostBotAffinity`、`specialty` 等路由头字段）与 `ROUTER_INDEX_JSON`。
-   - `precompileRouterIndex()` 在构建期预计算全局英文词项 IDF 表（`toks` / `tidf`）与高区分度中文双字切词（CJK Bigram，`IDF >= 2.2`）表（`bgs` / `bidf`），将每个角色的词权重与关键词索引编码为**升序排列的整数下标数组**（`k`、`wi`、`wv`、`g`），并以 `<= 96` 字符每行的 2 空格缩进多行 JSON 模板字面量输出。
-   - 运行时通过零 Map 分配的整数二分查找函数 `__bsearchHas(arr, idx)` 与 `__bsearchVal(keys, vals, idx)` 查询权重：冷启动加载 + 首次 `session.beforeSend` 总耗时仅 **`~65–95 ms`**，热态单次路由耗时 **`< 2 ms`**！
+   - 仅解析 `ROLE_HEADS_JSON`（角色 ID、句柄、中英名称、部门、宿主机亲和句柄与专长摘要）及 `ROUTER_INDEX_JSON`。
+   - `precompileRouterIndex()` 在构建阶段预先统计全局英文词项逆文档频率（`toks` / `tidf`）与高区分度中文双字切词（`bgs` / `bidf`，`IDF >= 2.2`），将每位专家的词权重编码为升序排列的整数下标并行数组（`k`、`wi`、`wv`、`g`）。
+   - 运行时通过零 `Map` 分配的整数二分查找 `__bsearchHas` 与 `__bsearchVal` 检索权重，冷启动加载加首次 `session.beforeSend` 实测约 `65–95 ms`，热态单次路由低于 `2 ms`。
 2. **Tier 2 — `getRoles()`（视图、搜索、`@` 提及与目录工具）**：
-   - 首次打开 UI 视图或调用 `list_roles` 时才解析多行缩进的 `ROLE_EXTRAS_JSON`，通过 `Object.assign` 原地合并到角色对象上，保持对象引用不变。
-3. **Tier 3 — `getRoleMarkdown(idOrHandle)`（按需读取完整 `ROLE.md`）**：
-   - 仅当调用 `provision_bot`、`get_role(includePrompt: true)`、`mention.content`、查看 `role-detail` 视图或启用 `auto_persona` 模式时，才首次通过 `parseRolePromptsBundle(ROLE_PROMPTS_BUNDLE)` 切分按 `\n===AGENCY_ROLE:<id>===\n` 分隔的多行 Markdown 文本（`< 2 ms`）。
-4. **无损单副本往返校验与 Tier-2 静态扫描友好可读示例 (`scripts/catalog-loader.mjs`)**：
-   - 为避免同时在仓库内存储两份 `~4.5 MB` 目录导致逼近 Marketplace `10 MB` 包体积上限，`sh.kettu/main.js` 内带边界标记的多行嵌入块本身即为唯一权威角色数据源。
-   - `sanitizePromptExamplesForTier2Scanner()` 在不使用任何 `\u00xx` 混淆转义的前提下，将专家 `ROLE.md` 说明性代码块中的 `eval(`、`import(` / `import (`、`WebAssembly.`、`process.env`、`require(`、`node:*` 等片段幂等改写为 `safeEvalExpr(`、`imports (` / `importModule(`、`WasmRuntime.`、`appProcess.env`、`loadModule(`、`host-*` 等直观可读标识符，100% 兼容 Kettu Marketplace Tier-2 逐行静态安全扫描，且每次 `npm run build` 自动校验全字段确定性往返等价。
+   - 首次渲染 UI 视图或调用 `list_roles` 时才解析 `ROLE_EXTRAS_JSON`，通过 `Object.assign` 原地合并至同一组角色对象引用。
+3. **Tier 3 — `getRoleMarkdown(idOrHandle)`（按需切分完整 `ROLE.md`）**：
+   - 仅在调用 `provision_bot`、`get_role(includePrompt: true)`、`mention.content`、查看 `role-detail` 或处于 `auto_persona` 模式时，才首次按 `\n===AGENCY_ROLE:<id>===\n` 边界切分 `ROLE_PROMPTS_BUNDLE`。
+4. **单权威副本与 Tier-2 静态扫描友好规范化（`scripts/catalog-loader.mjs`）**：
+   - `sh.kettu/main.js` 中 `// === BEGIN_EMBEDDED_CATALOG ===` 与 `// === END_EMBEDDED_CATALOG ===` 之间的多行块即为唯一权威目录源，避免双份存储突破 Marketplace `10 MB` 仓库包上限。
+   - `sanitizePromptExamplesForTier2Scanner()` 在构建期幂等地将专家 `ROLE.md` 代码示例中的 `eval(`、`import(`、`WebAssembly.`、`process.`、`require(`、`node:*` 等说明片段改写为 `safeEvalExpr(`、`importModule(`、`WasmRuntime.`、`appProcess.`、`loadModule(`、`host-*` 等可读标识符，确保全文件逐行通过 Kettu Marketplace Tier-2 静态安全扫描。
 
 ---
 
-## 4. 双语意图路由与多专家团队拆解 (`src/router.mjs`)
+## 4. 双语意图打分、泛词抑制与团队拆解模型
 
-### 4.1 六维确定性离线打分模型 (`scoreEntriesForText`)
-对每条非噪音用户消息，路由器在 284 个角色上综合计算 6 类信号：
-1. **口语意图同义词桥接 (`INTENT_SYNONYM_BRIDGES`)**：将中英日常研发与业务黑话（如 `写页面`、`慢sql`、`查bug`、`线上挂了`、`vibe coding`、`小红书`、`微信小程序`、`飞书机器人`、`审合同`、`改简历`）直接映射到权威专家句柄并赋予高置信度加权。
-2. **中英角色全称与中文词干精确匹配**：匹配英文边界词组 `nameLower`、中文名称 `nameZhLower` 或剥离岗位后缀后的核心词干 `nameZhStem`（如“前端”“小红书”“数据库调优”）。
-3. **多词英文技术短语匹配 (`asciiPhraseKeywords`)**：带 ASCII 词边界检查的短语匹配（如 `core web vitals`、`explain analyze`、`world partition`）。
-4. **中文领域关键词匹配 (`cjkKeywords`)**：按词长加权匹配预提取的高区分度中文专业术语。
-5. **IDF 加权英文词项与确定性词干还原 (`stemWord`)**：零正则回溯风险的轻量英文词干器 + 全局逆文档频率（IDF）加权。
-6. **高 IDF 中文 Bigram 召回 (`bigramIdf >= 2.2`)**：自动剔除“帮我”“进行”“系统”“开发”等通用双字词（`GENERIC_CJK_BIGRAMS`），捕捉自然中文表述变体。
+<p align="center"><img src="./assets/routing-flow.svg" alt="双语意图打分与防误触门禁流水线" width="100%"></p>
 
-原始得分通过平滑饱和曲线 `100 * (1 - Math.exp(-rawScore / 17.5)) + marginBonus` 校准为 `1%–98%` 置信度（显式 `@ag-*` 提及固定为 `98%–99%`）：单泛词弱匹配约 `~28%`（低于默认 `35%` 阈值自动放行），明确单领域命中 `45%–75%`，多技术栈精确命中 `80%–97%`。
+### 4.1 六维离线特征打分与 `GENERIC_META_TOKENS` 防误触抑制（`src/router.mjs`）
+对每条通过 `isConversationalNoise` 短回复过滤的用户消息，`scoreEntriesForText` 综合评估 6 类信号并追踪是否存在真实领域特征（`hasDomainSignal`）：
+1. **口语意图同义词桥接（`INTENT_SYNONYM_BRIDGES`）**：将中英常见研发与业务口语（如 `写页面`、`慢查询`、`代码走查`、`生产故障`、`vibe coding`、`小红书`、`微信小程序`、`飞书机器人`、`审合同`、`改简历`）直接桥接至权威专家句柄。
+2. **中英角色全称与中文核心词干精确匹配**：匹配带词边界的英文全称 `nameLower`、中文全称 `nameZhLower` 或剥离岗位后缀且长度 `>= 3` 的核心专长词干 `nameZhStem`。
+3. **多词英文专业短语匹配（`asciiPhraseKeywords`）**：带词边界校验的多词技术短语（如 `core web vitals`、`explain analyze`、`world partition`）。
+4. **中文领域关键词匹配（`cjkKeywords`）**：若命中词属于 `GENERIC_META_TOKENS` 或 `GENERIC_CJK_BIGRAMS`（如 `机器人`、`优化`、`插件`、`角色`），仅赋予极低辅助分 `1.2` 且不标记 `hasDomainSignal`；真实中文专业术语按词长赋予 `8.2–14.5` 分并标记 `hasDomainSignal = true`。
+5. **IDF 加权英文词项与确定性词干还原（`stemWord`）**：对属于 `GENERIC_META_TOKENS` 的通用元词汇（如 `bot`、`bots`、`agent`、`plugin`、`kettu`、`role`、`router`、`handoff`、`mode`、`threshold`、`button` 等）降权至 `0.2x` 且取消精确词加分、不标记 `hasDomainSignal`；真实技术栈词项按全局 IDF 全额计分。
+6. **高区分度中文 Bigram 召回（`bigramIdf >= 2.2`）**：在剔除 `GENERIC_CJK_BIGRAMS`（含所有中文通用元词汇切分出的双字词）后补充自然中文表述召回。
 
-### 4.2 跨部门多专家拆解 (`decomposeTeamTask`)
-当用户输入包含多步骤/跨部门信号或显式调用 `/agency-team` 时，`decomposeTeamTask` 结合 `TEAM_PACK_SIGNALS`（匹配 `startup-mvp`、`enterprise-feature`、`marketing-campaign`、`incident-response` 4 套 NEXUS 剧本）与分句意图聚类，挑选出 **2–5 位职责互补的不同领域专家** 并附带子任务提示 (`subTaskHint`)。
+**饱和校准与防误触门禁（`v0.1.3`）**：
+- 原始分经 `100 * (1 - Math.exp(-rawScore / 17.5)) + marginBonus` 映射为 `1%–98%` 置信度。
+- **纯泛词硬封顶（`genericOnly`）**：若某候选角色命中的全部关键词均属于 `GENERIC_META_TOKENS`（`!hasDomainSignal`），其置信度强制压顶为 `<= 20%`；若首位候选为 `genericOnly`，`routeMessage` 直接返回 `shouldRoute: false`、`reason: "generic_only"`，即使调用方传入更低的 `minConfidence` 亦不会误触发。
+- **默认阈值 `55%`**：`minConfidence` 默认值设为 `55%`，真实技术与业务需求得分处于 `60%–98%` 区间稳定通过，模糊泛聊自然留在本会话。
+
+### 4.2 显式触发严格校验（`src/runtime.mjs`）
+在 `session.beforeSend` 中，`detectExplicitAgencyTrigger(trimmed, roles, router)` 仅在以下两种情形下返回 `isExplicit: true`：
+1. 消息以 `/agency`、`/agency-team`、`/agency-hire`（或 `/agency-role`）开头（此时 `isSlashCommand = true`，允许使用 `minConfidence = 10` 进行命令强制路由）；
+2. 消息中的 `@ag-<slug>` 提及经 `router.resolveRole(handle, roles)` 确认为 284 位领域专家之一（直接构建 `98%` 置信度的 `explicit_handle` 路由）。
+
+当消息提及 `@ag-director` 或任何不在 284 位专家目录中的 `@ag-*` 句柄时，`isExplicit` 保持 `false`：既不会降低 `55%` 置信度阈值，也不会穿透单会话 `OFF` 状态。
+
+### 4.3 跨部门多专家拆解（`decomposeTeamTask`）
+当输入包含多子句跨领域信号或调用 `/agency-team` 时，`decomposeTeamTask` 结合 `TEAM_PACK_SIGNALS`（匹配 4 套 NEXUS 剧本）与分句意图覆盖度挑选 2–5 位互补部门专家，并生成每张工单的子任务聚焦说明（`subTaskHint`）。
 
 ---
 
-## 5. Bot 生命周期、亲和复用与三级单会话状态隔离 (`src/bot-manager.mjs` & `src/runtime.mjs`)
+## 5. Bot 生命周期、跨项目授权与单会话状态隔离
 
-### 5.1 核心安全不变量
-1. **绝不篡改用户既有非 `@ag-*` Bot**：当角色通过 `roleBindings` 或 `hostBotAffinity`（`@frontend`、`@backend`、`@leader`、`@qaengineer`、`@codereviewe`、`@aiops`、`@product-manager`、`@security-engineer`、`@dba`）命中宿主机已有管家 Bot 时，`provisionRoleBot` 直接返回 `{ reused: true, isExistingHostBot: true }`，**绝不对其调用 `update_bot`**。
-2. **`update_bot` 零变更保护**：Kettu 的 `update_bot` 在没有任何字段实际发生变化时会返回 `failed: true`。因此对 `@ag-*` Bot 执行 `forceUpdate: true` 前，先调用 `get_bot` 逐字段比对 `name`、`description`、`roleMarkdown`、`showWorkInProjects` 与 `agent`，`changedCount === 0` 时直接无损返回。
-3. **`read_bot_work` 严格传入 `bot.id`**：Kettu 的 `read_bot_work` 要求 `botId` 必须是底层 ID（如 `bot-4ab50a9e4854`），传入 `@handle` 会报错失败。`getRecentWork()` 始终通过 `botsById` 校验并传入 `bot.id`。
-4. **UI 上下文绝不误传 `toolSession`**：`kettu.call('tools.call', ..., { session })` 仅允许在活跃的 Agent 工具调用 (`exports.<toolName>`) 期间使用；来自 `view.action`、`slot.run`、`action.run` 的 UI 点击统一通过 `extractContextEnv` 使用 `inspectSessionId` 查询 `sessions.get`，绝不传递 `{ session }` 选项。
+### 5.1 Bot 管理安全不变量（`src/bot-manager.mjs`）
+1. **非 `@ag-*` 宿主机既有 Bot 零改写**：命中 `roleBindings` 或 `hostBotAffinity` 的宿主机原有管家 Bot 时，`provisionRoleBot` 直接返回 `{ reused: true, isExistingHostBot: true }`，绝不调用 `update_bot`。
+2. **`update_bot` 零变更前置比对**：Kettu 的 `update_bot` 在所有字段未发生实际变化时会返回 `failed: true`；因此在 `forceUpdate: true` 更新 `@ag-*` 或 `@ag-director` 前，先通过 `get_bot` 逐项比对 `name`、`description`、`roleMarkdown`、`showWorkInProjects` 与 `agent`，无变更时直接幂等返回。
+3. **`@ag-director` 跨项目 `computer` 授权与独立状态追踪**：
+   - `getStateSnapshot()` 同时维护 `dedicatedDirectorBot`（仅匹配 `botsByHandle['ag-director']`）与 `directorBot`（含 `@leader` 亲和），确保 UI 与 `get_role({ role: "ag-director" })` 准确反映 `@ag-director` 本身是否已创建。
+   - `provisionDirectorBot` 在 `defaultProjectGrantLevel !== "none"` 且 `grantProject !== false` 时，自动在 `grants` 中写入 `{ kind: "computer", hostId: null, level }`，使 `@ag-director` 从飞书、Telegram、Webhook 或定时 Routine 等无项目上下文的外部渠道接单时具备跨项目编排权限。
+4. **`read_bot_work` 严格传入 `bot.id`**：查询工单台账时始终传递底层 `bot.id`（如 `bot-4ab50a9e4854`），绝不传入 `@handle`。
+5. **UI 事件与 Agent 工具调用的 `session` 隔离**：`tools.call` 的 `{ session }` 选项仅限活跃的 `exports.<toolName>(args, context)` 调用期内传入；来自 `view.action`、`slot.run`、`action.run` 的界面点击统一通过 `extractContextEnv` 使用 `inspectSessionId` 查询只读会话元数据，不传 `{ session }`。
 
-### 5.2 单会话路由开关隔离与状态栏同步机制
+### 5.2 三级单会话路由开关状态机
 `resolveEffectiveRouteConfig(sessionId, settings)` 按三级优先级决策：
-1. **当前会话独立覆盖**：`sessionRouteOverrides[sessionId]`（`'on' | 'off'`，持久化在 `storage` 中，按 LRU 严格限制最多 `300` 条记录）。
-2. **新建会话草稿预置**：当 `sessionId` 为空（用户在尚未发送首条消息的 New Session 输入框底部点击开关）时，读取内存态 `pendingNewSessionOverride`：
-   - 点击草稿开关时，先通过 `sessions.list` 扫描并显式锁定所有已打开的用户会话（记录至 `seenUserSessionIds` 并调用带 `{ session: existingSid }` 的 `ui.setItem`）与被动专家 Bot 会话，随后再更新无作用域的全局草稿胶囊。这样**已打开的旧标签页既不会被草稿图标污染，也不会在后续发消息时误抢 `pendingNewSessionOverride`**。
-   - 当真正的新会话发出第 1 条消息触发 `session.beforeSend` 时，`consumePendingOverrideForNewSession(newSessionId)` 原子消费该预置状态、写入 `sessionRouteOverrides[newSessionId]`，并将无作用域草稿胶囊重置回全局默认状态。
-3. **全局设置兜底**：`settings.autoRouteMode`（当全局为 `'off'` 但单会话手动切为 `'on'` 时，该会话的有效模式自动提升为 `'auto_handoff'`）。
-
-同时，`discoverOpenPassiveBotSessions()` 会在 `settings.changed`、`app.locale`、`workspace.changed` 等全局刷新时自动识别所有 `bot_work` 与非 `@ag-director` 的 `bot_main` 会话，将其 `agency-route-toggle` 状态栏胶囊固定为 **`专家会话 · 直连` / `Specialist Bot · DIRECT`**。
+1. **单会话持久化覆盖**：`sessionRouteOverrides[sessionId]`（`'on' | 'off'`，持久化于插件 `storage`，按 LRU 严格维护最近 `300` 条会话）。
+2. **新建会话草稿预置**：`sessionId` 为空时读取内存态 `pendingNewSessionOverride`。切换草稿状态前先通过 `sessions.list` 锁定所有已打开的用户会话与专家 Bot 会话，防止无作用域状态栏更新污染既有标签页，也防止已打开旧标签页误消费草稿预置值；新会话首条消息进入 `session.beforeSend` 时由 `consumePendingOverrideForNewSession` 原子绑定并重置全局草稿胶囊。
+3. **全局设置兜底**：读取 `settings.autoRouteMode`（全局为 `'off'` 而单会话手动设为 `'on'` 时，该会话有效模式自动提升为 `'auto_handoff'`）。
 
 ---
 
-## 6. 上游角色库同步流水线 (`scripts/sync-upstream.mjs`)
+## 6. 上游角色库同步流水线
 
-当上游 [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents) 新增部门、专家角色或更新 NEXUS 剧本时，可通过以下命令直接同步并重新构建无二进制归档的多行 `sh.kettu/main.js`：
+当上游 `msitarzewski/agency-agents` 新增角色或调整 NEXUS 剧本时，按以下流程同步：
 
 ```bash
-# 1. 克隆或拉取最新上游仓库到临时目录（切勿放在本插件仓库内，以免增加打包文件数）
+# 1. 拉取上游最新快照至仓库外临时目录（避免增加插件仓库打包文件数）
 git clone --depth 1 https://github.com/msitarzewski/agency-agents.git /tmp/agency-agents-upstream
 
-# 2. 运行同步与约束校验脚本（自动合并 data/i18n-zh-supplement.json 并直接重编译 sh.kettu/main.js）
+# 2. 执行同步与 Kettu 契约校验脚本（自动合并 data/i18n-zh-supplement.json 并重编译 sh.kettu/main.js）
 node scripts/sync-upstream.mjs --upstream /tmp/agency-agents-upstream
+rm -rf /tmp/agency-agents-upstream
 
-# 3. 执行全量类型检查与测试（以及确定性二次构建校验）
+# 3. 执行二次确定性构建、类型检查与全量回归测试
 npm run build && npm run check && node --test
 ```
 
-`scripts/sync-upstream.mjs` 会对每一位专家强制执行 Kettu 契约校验 (`validateCatalog`)：
-- `handle`：添加 `ag-` 前缀，超长名称智能缩写，100% 唯一且匹配 `^[a-z0-9][a-z0-9_-]{0,31}$`（`<= 32` 字符）。
-- `name` / `nameZh`：`<= 60` 字符；`description` / `descriptionZh`：`<= 240` 字符。
-- `avatarPreset` 与 `avatarPalette`：确定性映射至 Kettu 支持的 12 种折纸动物头像与 8 套配色盘。
-- `roleMarkdown`：自动注入 `## Kettu Bot Execution Conventions` 双语执行准则，在超长时智能折叠冗长代码块并校验 Markdown 代码围栏（```` ``` ```` / `~~~`）100% 闭合平衡，严格 `<= 20,000` 字符。
+`scripts/sync-upstream.mjs` 强制校验全部 Kettu Bot 字段上限：`handle` 唯一且匹配 `^[a-z0-9][a-z0-9_-]{0,31}$`、`name`/`nameZh <= 60` 字符、`description`/`descriptionZh <= 240` 字符、合法折纸头像与配色枚举、Markdown 代码围栏闭合平衡且 `roleMarkdown <= 20,000` 字符。
 
 ---
 
-## 7. WCAG 2.1 AA 声明式视图与无障碍规范 (`src/views.mjs`)
+## 7. WCAG 2.1 AA 声明式视图与无障碍规范
 
-修改 `src/views.mjs` 中的 6 个声明式视图（`hub`、`catalog-pane`、`role-detail`、`dispatch-form`、`plugin-status`、`tool-card`）时，必须遵守以下已由自动化测试守护的规范：
-
-1. **禁止仅靠颜色或裸符号传达状态 (WCAG 1.4.1 & 3.1.2)**：
-   - 所有 Bot 状态徽标 (`ViewBadge`，长度 `<= 40` 字符) 必须同时包含目标 `@handle` 与本地化状态词：`@frontend · 已关联` / `Linked`（`info`）、`@ag-xxx · 已就绪` / `Ready`（`success`）、`@ag-xxx · 按需创建` / `On-demand`（`neutral`）。
-   - 在 `zh-CN` 语言环境下严禁泄漏 `Ready`、`Linked`、`On-demand`、`running`、`completed` 等原始英文状态枚举值。
-2. **禁止视觉方位提示词 (WCAG 1.3.3)**：
-   - 界面文案严禁出现 `"上方"`、`"下方"`、`"above"`、`"below"` 等依赖屏幕视觉位置的指示词，也严禁出现悬空的 `" · "` 分隔符。
-3. **键盘首字母快速检索友好 (`buildSpecialistChoices`)**：
-   - 表单 `choice` 下拉选项总数严格 `<= 48`（低于 Kettu `50` 项上限），自动覆盖全部 **18 个部门** 的至少 1 位代表专家，且所有选项 `label` 均直接以角色中/英文名称开头（`stripLeadingDecorations`，绝不以 Emoji 开头），保障键盘首字母定位可用。
-4. **行级操作无障碍上下文 (WCAG 2.4.6)**：
-   - 列表行按钮（`view-role`、`open-dispatch`、`provision-role`）的 `description` 均显式包含目标专家名称与 `@handle`，每组操作最多 `1` 个 `primary: true`。
-5. **非侧边栏视图打开规范与超长草稿传递**：
-   - `open-hub` 搜索动作必须调用 `kettu.call('ui.openView', 'hub')`（因为 `action.run` 返回 `{ open }` 仅适用于 `pane: true` 面板视图）；而 `open-pane` 返回 `{ open: { view: 'catalog-pane' } }`。
-   - Kettu 视图路由的 `open.params` 单键值上限为 `200` 字符；对于超过 `180` 字符的输入框草稿或长消息，`buildDispatchParams` 将完整文本（最高 `12,000` 字符）暂存于有界内存字典 `pendingDrafts`（上限 16 条），通过短键 `params.draft` 无损传入 `dispatch-form`。
+修改 `src/views.mjs` 中的 6 个视图时须保持以下由自动化测试守护的约束：
+1. **显式双语状态徽标（WCAG 1.4.1 & 3.1.2）**：所有 `ViewBadge`（`<= 40` 字符）同时携带 `@handle` 与本地化状态词（`@frontend · 已关联`、`@ag-xxx · 已就绪`、`@ag-xxx · 按需创建`），`zh-CN` 界面不泄漏原始英文状态枚举。
+2. **零视觉方位指示词（WCAG 1.3.3）**：所有标题、提示、折叠面板说明（含 `hub-director-disclosure`）与表单描述均不使用依赖屏幕视觉方位的相对指示词，且不含悬空分隔符。
+3. **键盘首字母定位友好（`buildSpecialistChoices`）**：下拉选项总数 `<= 48`（低于 Kettu `50` 项上限），覆盖全部 18 个部门的代表专家，所有 `label` 直接以中英文角色名开头（无前导 Emoji）。
+4. **首屏减法与按需渐进披露**：`hub-setup-buttons` 首屏仅保留 `sync-host-bots`（`primary: true`）与 4 套 NEXUS 团队包；可选的 `@ag-director` 外部渠道总机置于默认折叠的 `hub-director-disclosure`（`open: false`）中，且在无工单记录时省略 `refreshSeconds` 避免空闲轮询。
 
 ---
 
-## 8. 构建、测试与发布前质量门禁 · Testing & Release Checklist
+## 8. 构建、验证与插件市场发布门禁
 
-每次提交代码或更新文档前，请依次执行：
+每次提交前请完整运行以下验证链路：
 
 ```bash
-# 1. 重新构建可读沙箱脚本 sh.kettu/main.js
-npm run build
-
-# 2. 运行 TypeScript 严格类型校验 (0 errors)
-npm run check
-
-# 3. 运行全部 21 项沙箱集成、可读性/无二进制审计、WCAG 无障碍与双语路由基准测试 (21/21 pass)
-node --test
+npm run build   # 生成确定性可读多行 sh.kettu/main.js
+npm run check   # 运行 tsc -p jsconfig.json 严格类型检查 (0 errors)
+node --test     # 运行全部 23 项沙箱集成、防误触回归、WCAG 无障碍与 Tier-2 静态扫描测试
 ```
 
-**Kettu Marketplace 发布预算检查清单**：
-- `plugin.json` 中的顶层 `"description"`、`locales.*.description` 与 `extensions["sh.kettu"].description` 保持精炼单行短句。
-- 仓库内**零二进制压缩归档**（`assets/icon.png` 为唯一二进制文件）；`sh.kettu/main.js` 保持多行人类可读格式（`avgLineLength < 60`，`maxLineLength <= 450`，体积 `~4.7 MB < 8 MB`）。
-- 非忽略文件总数 `< 400`（当前仅 27 个文件），仓库打包总大小 `< 10 MB`（当前约 `5.5 MB`）。
-- 仓库内无任何符号链接（Symlinks），无任何硬编码密钥、Token 或本机私有路径。
+**Kettu Marketplace 发布门禁核对项**：
+- `plugin.json` 与 `package.json` 版本号一致（当前 `0.1.3`），单行 `description` 保持精炼（英文 47 字符 / 中文 24 字符），`tags` 数量 `<= 12`（当前 9 个）。
+- `assets/icon.png` 为仓库唯一二进制文件（`docs/assets/*.svg` 为纯 UTF-8 XML 文本，零 NUL 字节），无任何 `.gz` / `.zip` 压缩归档或符号链接。
+- `sh.kettu/main.js` 体积 `< 8 MB`（当前约 `4.79 MB`），`avgLineLength < 60`（当前 `54.2`），`maxLineLength <= 450`（当前 `352`），Tier-2 静态扫描命中数为 `0`。
+- 非忽略文件总数 `< 400`（当前 30 个文件），仓库打包总大小 `< 10 MB`（当前约 `5.5 MB`）。

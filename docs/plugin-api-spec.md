@@ -73,7 +73,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "agency-agents",
   "displayName": "Agency Agents",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "284 specialist roles auto-routed to Kettu Bots.",
   "license": "MIT",
   "homepage": "https://github.com/SakurajimMai/agency-agents",
@@ -544,7 +544,7 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
    - `"auto_persona"` — Auto-attach specialist `ROLE.md` instructions in-place (no separate Bot session)
    - `"suggest_only"` — Attach quiet specialist recommendation without forcing handoff
    - `"off"` — Manual `@` mention, `/agency` command, tool, or UI dispatch only
-2. `minConfidence` (`number`, `min: 10`, `max: 100`, `step: 5`, `default: 35`, `unit: "%"`): minimum routing confidence threshold for automatic attachment on ordinary messages.
+2. `minConfidence` (`number`, `min: 10`, `max: 100`, `step: 5`, `default: 55`, `unit: "%"`): minimum routing confidence threshold for automatic attachment on ordinary messages.
 3. `autoProvisionBots` (`boolean`, default `true`): lazily create missing `@ag-<slug>` Kettu Bots on demand when a matched role has no existing host Bot.
 4. `reuseExistingHostBots` (`boolean`, default `true`): map matching roles to existing specialist Bots already on the host (e.g. `@frontend`, `@backend`, `@qaengineer`, `@dba`, `@security-engineer`, `@product-manager`, `@aiops`, `@codereviewe`, `@leader`) before creating new `@ag-*` Bots.
 5. `defaultBotAgent` (`agent`): optional preferred Kettu agent for newly created Agency Bots (falls back to the calling session's agent or workspace default ready agent).

@@ -557,6 +557,8 @@ function extractContextEnv(req) {
  *   botManager: {
  *     getStateSnapshot: () => any,
  *     isDedicatedDirectorSession: (sessionId?: string | null, sessionTitle?: string | null) => boolean,
+ *     isDirectorRoleRef?: (raw: unknown) => boolean,
+ *     getDirectorRoleProfile?: () => any,
  *     resolveEffectiveRouteConfig: (sessionId?: string | null, settingsOverride?: any) => {
  *       sessionId: string | null,
  *       globalMode: string,
@@ -641,7 +643,7 @@ export function createViewsController(deps) {
    * 3. At least 1 representative specialist from EVERY one of the 18 divisions
    * 4. All host-linked / provisioned Bot-ready roles + NEXUS core leads up to 48 options
    *
-   * Preselects `primary.role.id` ONLY when `explicitRoleId` is set or `confidence >= (settings.minConfidence || 35)`,
+   * Preselects `primary.role.id` ONLY when `explicitRoleId` is set or `confidence >= (settings.minConfidence || 55)`,
    * defaulting `selectedValue` to `"auto"` otherwise.
    * All option labels start directly with the role name (zero leading emojis/symbols) for keyboard type-ahead.
    * @param {{
@@ -733,7 +735,7 @@ export function createViewsController(deps) {
         roles.find((r) => r.id === explicitRoleId || r.handle === explicitRoleId) || null
     }
 
-    const minConfidence = Math.max(10, Number(settings?.minConfidence) || 35)
+    const minConfidence = Math.max(10, Number(settings?.minConfidence) || 55)
     let routedPrimaryId = null
     let routedConfidence = 0
     /** @type {Map<string, number>} */
@@ -1335,11 +1337,11 @@ export function createViewsController(deps) {
             : 'info',
         title: sessionRouteCfg
           ? zh
-            ? `当前会话专家路由：${sessionRouteCfg.enabled ? 'ON（已开启）' : 'OFF（已关闭）'} · 全局默认：${modeLabel}（阈值 ${settings.minConfidence ?? 35}%）`
-            : `Current Session Auto-Routing: ${sessionRouteCfg.enabled ? 'ON' : 'OFF'} · Global Default: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`
+            ? `当前会话专家路由：${sessionRouteCfg.enabled ? 'ON（已开启）' : 'OFF（已关闭）'} · 全局默认：${modeLabel}（阈值 ${settings.minConfidence ?? 55}%）`
+            : `Current Session Auto-Routing: ${sessionRouteCfg.enabled ? 'ON' : 'OFF'} · Global Default: ${modeLabel} (Threshold ${settings.minConfidence ?? 55}%)`
           : zh
-            ? `当前自动路由模式：${modeLabel}（置信度阈值 ${settings.minConfidence ?? 35}%）`
-            : `Active Routing Mode: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`,
+            ? `当前自动路由模式：${modeLabel}（置信度阈值 ${settings.minConfidence ?? 55}%）`
+            : `Active Routing Mode: ${modeLabel} (Threshold ${settings.minConfidence ?? 55}%)`,
         text: zh
           ? `${
               sessionRouteCfg && !sessionRouteCfg.enabled
@@ -1410,26 +1412,13 @@ export function createViewsController(deps) {
         icon: 'rocket',
         text: zh ? '快捷部署与 NEXUS 实战团队包' : 'Quick Setup & NEXUS Team Packs',
         description: zh
-          ? '一键创建/同步 @ag-director 总调度官或按场景批量部署核心专家 Bot（自动复用宿主现有匹配 Bot）。'
-          : 'One-click create or sync @ag-director, sync existing host Bots, or materialize core specialist squads.',
+          ? '一键扫描并关联宿主机现有专家 Bot（@frontend、@backend、@dba 等），或按业务场景批量部署 NEXUS 核心专家团队包。'
+          : 'One-click scan and link existing host specialist Bots (@frontend, @backend, @dba, etc.) or materialize core NEXUS specialist squads.',
       },
       {
         id: 'hub-setup-buttons',
         type: 'buttons',
         actions: [
-          {
-            id: 'create-director',
-            label: zh ? '创建/同步 @ag-director 总调度官' : 'Create / Sync @ag-director Bot',
-            description: snap.directorBot
-              ? zh
-                ? `总调度官当前已就绪 (@${snap.directorBot.handle})，点击校验并同步最新配置`
-                : `Director Bot is active (@${snap.directorBot.handle}); click to verify and sync`
-              : zh
-                ? '创建 @ag-director 总调度官 Bot 统筹跨领域多专家协作'
-                : 'Create @ag-director Bot to orchestrate multi-specialist workflows',
-            icon: 'sparkles',
-            primary: true,
-          },
           {
             id: 'sync-host-bots',
             label: zh ? '同步宿主现有 Bot' : 'Sync Existing Host Bots',
@@ -1437,9 +1426,57 @@ export function createViewsController(deps) {
               ? '扫描宿主现有专家 Bot（如 @frontend、@backend、@dba）并自动建立角色关联'
               : 'Scan existing host Bots (e.g. @frontend, @backend, @dba) and refresh role links',
             icon: 'reload',
+            primary: true,
           },
           ...packActions,
         ].slice(0, 12),
+      },
+      {
+        id: 'hub-director-disclosure',
+        type: 'disclosure',
+        open: false,
+        icon: 'user',
+        title: zh
+          ? '可选高级功能：外部渠道总调度官 Bot (@ag-director)'
+          : 'Optional: External Channel Switchboard Bot (@ag-director)',
+        note: snap.dedicatedDirectorBot
+          ? zh
+            ? '已创建 @ag-director'
+            : '@ag-director active'
+          : zh
+            ? '按需可选'
+            : 'Optional',
+        blocks: [
+          {
+            id: 'hub-director-note',
+            type: 'text',
+            muted: true,
+            text: zh
+              ? '桌面端普通会话已通过底部状态栏「专家路由 ON/OFF」开关实现无感自动识别与派发，日常对话无需创建总调度官。仅当你需要在飞书、Telegram、Webhook 或定时 Routine 等外部渠道配置统一单入口 Bot（自动调用 route_task 分诊并通过 handoff_to_bot 跨项目协同多专家）时，按需创建 @ag-director。'
+              : 'Desktop chats already auto-route via the bottom statusbar ON/OFF toggle without needing a director Bot. Only create @ag-director if you want a single unified Bot entry point for external channels (Feishu, Telegram, Webhooks, or Routines) to triage tasks via route_task and orchestrate multi-specialist Bot handoffs across projects.',
+          },
+          {
+            id: 'hub-director-buttons',
+            type: 'buttons',
+            actions: [
+              {
+                id: 'create-director',
+                label: zh
+                  ? '创建 / 同步 @ag-director 总调度官'
+                  : 'Create / Sync @ag-director Bot',
+                description: snap.dedicatedDirectorBot
+                  ? zh
+                    ? '专属总调度官 @ag-director 已创建，点击校验并同步最新指令与跨项目权限配置'
+                    : 'Dedicated @ag-director Bot is provisioned; click to verify and sync its latest configuration'
+                  : zh
+                    ? '按需创建 @ag-director 外部渠道总调度官 Bot，统一编排跨项目多专家协作'
+                    : 'Create @ag-director switchboard Bot for external channels and cross-project orchestration',
+                icon: 'user',
+                primary: true,
+              },
+            ],
+          },
+        ],
       },
       {
         id: 'hub-dispatch-form',
@@ -1777,7 +1814,17 @@ export function createViewsController(deps) {
     const settings = getSettings() || {}
     const requestedRef = typeof req?.params?.role === 'string' ? req.params.role.trim() : ''
 
+    const isDirectorLookup =
+      Boolean(requestedRef) &&
+      typeof botManager?.isDirectorRoleRef === 'function' &&
+      botManager.isDirectorRoleRef(requestedRef)
+    const directorProfile =
+      isDirectorLookup && typeof botManager.getDirectorRoleProfile === 'function'
+        ? botManager.getDirectorRoleProfile()
+        : null
+
     const role =
+      directorProfile?.role ||
       (requestedRef && typeof router?.resolveRole === 'function'
         ? router.resolveRole(requestedRef, roles)
         : null) ||
@@ -1805,7 +1852,9 @@ export function createViewsController(deps) {
       }
     }
 
-    const resolved = resolveRoleBotStatus(botManager, role, settings)
+    const resolved = directorProfile
+      ? directorProfile.botStatus
+      : resolveRoleBotStatus(botManager, role, settings)
     const recentWork = await botManager.getRecentWork(12)
     const matchingWork = recentWork.filter(
       (w) =>
@@ -1844,7 +1893,9 @@ export function createViewsController(deps) {
         ? `按需创建（@${role.handle} 将在首次派发任务或执行「创建/同步专家 Bot」操作时自动创建）`
         : `On-demand (@${role.handle} will be created on first dispatch or via the "Create / Sync Bot" action)`
 
-    const rawMarkdown = String(getRoleMarkdown(role.id) || '')
+    const rawMarkdown = directorProfile
+      ? String(directorProfile.roleMarkdown || '')
+      : String(getRoleMarkdown(role.id) || '')
     const body = clipText(
       rawMarkdown ||
         `# ${formatRoleTitle(role, zh)}\n\n${formatRoleSummary(role, zh, 500)}`,
@@ -2094,11 +2145,6 @@ export function createViewsController(deps) {
           open: { view: 'catalog-pane' },
         },
         {
-          id: 'create-director',
-          label: zh ? '创建/同步 @ag-director 总调度官' : 'Create / Sync @ag-director Bot',
-          icon: 'user',
-        },
-        {
           id: 'sync-host-bots',
           label: zh ? '同步宿主现有 Bot' : 'Sync Existing Host Bots',
           icon: 'reload',
@@ -2107,6 +2153,13 @@ export function createViewsController(deps) {
           id: 'provision-pack:startup-mvp',
           label: zh ? '创建/同步初创产品 MVP 团队包' : 'Provision Startup MVP Team Pack',
           icon: 'rocket',
+        },
+        {
+          id: 'create-director',
+          label: zh
+            ? '可选：创建 @ag-director 外部总入口'
+            : 'Optional: Create @ag-director Switchboard',
+          icon: 'user',
         },
       ],
     }
@@ -2708,7 +2761,7 @@ export function createViewsController(deps) {
           : null
 
     const routeCfg = botManager.resolveEffectiveRouteConfig(sid, settings)
-    const minConf = settings.minConfidence ?? 35
+    const minConf = settings.minConfidence ?? 55
 
     if (routeCfg.enabled) {
       const modeLabel = formatRouteModeLabel(routeCfg.effectiveMode, zh)

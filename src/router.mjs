@@ -59,7 +59,34 @@ const GENERIC_CJK_BIGRAMS = new Set([
   '使用', '通过', '以及', '或者', '并且', '同时', '然后', '另外', '现在', '目前',
   '问题', '方案', '系统', '项目', '功能', '服务', '相关', '处理', '设计', '开发',
   '分析', '优化', '管理', '专家', '工程', '策略', '支持', '运营', '技术', '生成',
+  '机器', '器人', '智能', '能体', '总调', '调度', '度官', '更新', '新记', '记录',
+  '路由', '由器', '开关', '阈值', '派发', '入口', '按钮', '版本', '插件', '角色',
+  '设置', '任务', '调优', '防误', '误触', '触发', '修复', '弱化', '创建', '独立',
 ]);
+
+export const GENERIC_META_TOKENS = new Set([
+  'bot', 'bots', 'agent', 'agents', 'ai', 'plugin', 'plugins', 'kettu',
+  'role', 'roles', 'task', 'tasks', 'code', 'app', 'apps', 'system', 'systems',
+  'tool', 'tools', 'feature', 'features', 'setting', 'settings', 'router',
+  'routers', 'routing', 'dispatch', 'dispatches', 'handoff', 'handoffs',
+  'mode', 'modes', 'threshold', 'thresholds', 'button', 'buttons',
+  'version', 'versions', 'changelog', 'director', 'ag-director',
+  '机器人', '智能体', '插件', '角色', '功能', '任务', '设置', '总调度官',
+  '开关', '阈值', '路由', '派发', '入口', '按钮', '版本', '更新记录',
+]);
+
+function isGenericMetaToken(token) {
+  const clean = String(token || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (GENERIC_META_TOKENS.has(clean) || GENERIC_CJK_BIGRAMS.has(clean)) {
+    return true;
+  }
+  if (!CJK_CHAR_RE.test(clean) && !clean.includes(' ')) {
+    const stemmed = stemWord(clean);
+    if (stemmed && GENERIC_META_TOKENS.has(stemmed)) return true;
+  }
+  return false;
+}
 
 // Colloquial intent synonyms bridging everyday Chinese/English phrasing to canonical role handles
 const INTENT_SYNONYM_BRIDGES = [
@@ -560,8 +587,8 @@ export function resolveRole(identifier, roles = DEFAULT_ROLES) {
 function calibrateConfidence(rawScore, secondScore) {
   if (rawScore <= 0) return 0;
   // Smooth saturating curve calibrated across 284 roles:
-  // rawScore ~ 6  -> ~28% (weak single generic hit, below default 35% threshold)
-  // rawScore ~ 10 -> ~45% (clear domain keyword hit)
+  // rawScore ~ 6  -> ~28% (weak single hit, well below default 55% threshold)
+  // rawScore ~ 14 -> ~58% (clear domain keyword hit)
   // rawScore ~ 18 -> ~68% (strong multi-keyword match)
   // rawScore ~ 30 -> ~84% (high-specificity match)
   // rawScore >= 45 -> ~92-97%
@@ -586,6 +613,15 @@ function scoreEntriesForText(rawText, catalog, divisionFilter = '') {
   }
 
   const queryBigrams = extractCjkBigrams(lower);
+  let queryHasGenericMeta = queryTokens.some(isGenericMetaToken);
+  if (!queryHasGenericMeta && CJK_CHAR_RE.test(lower)) {
+    for (const metaTok of GENERIC_META_TOKENS) {
+      if (CJK_CHAR_RE.test(metaTok) && lower.includes(metaTok)) {
+        queryHasGenericMeta = true;
+        break;
+      }
+    }
+  }
 
   // Pre-evaluate colloquial intent synonym bridges
   const handleBoosts = new Map();
@@ -617,6 +653,7 @@ function scoreEntriesForText(rawText, catalog, divisionFilter = '') {
     if (divisionFilter && e.divisionLower !== divisionFilter) continue;
 
     let score = 0;
+    let hasDomainSignal = false;
     const matched = [];
     const pushMatch = (kw) => {
       if (kw && matched.length < 8 && !matched.includes(kw)) matched.push(kw);
@@ -626,19 +663,23 @@ function scoreEntriesForText(rawText, catalog, divisionFilter = '') {
     const bridgeHit = handleBoosts.get(e.handleLower);
     if (bridgeHit) {
       score += bridgeHit.boost;
+      hasDomainSignal = true;
       pushMatch(bridgeHit.pat);
     }
 
     // 2. Exact role title / stem matches
     if (e.nameLower.length >= 3 && hasAsciiBoundaryMatch(lower, e.nameLower)) {
       score += 26;
+      hasDomainSignal = true;
       pushMatch(e.nameLower);
     }
     if (e.nameZhLower && lower.includes(e.nameZhLower)) {
       score += 28;
+      hasDomainSignal = true;
       pushMatch(e.nameZhLower);
     } else if (e.nameZhStem && e.nameZhStem.length >= 3 && lower.includes(e.nameZhStem)) {
       score += 18;
+      hasDomainSignal = true;
       pushMatch(e.nameZhStem);
     }
 
@@ -648,27 +689,39 @@ function scoreEntriesForText(rawText, catalog, divisionFilter = '') {
       if (lower.includes(phrase) && hasAsciiBoundaryMatch(lower, phrase)) {
         const wordCount = phrase.split(' ').length;
         score += 7.5 + Math.min(wordCount * 2.2, 8);
+        hasDomainSignal = true;
         pushMatch(phrase);
       }
     }
 
-    // 4. Chinese domain keyword matches
+    // 4. Chinese domain keyword matches (dampening generic meta-words)
     for (let c = 0; c < e.cjkKeywords.length; c++) {
       const ckw = e.cjkKeywords[c];
       if (ckw !== e.nameZhLower && ckw !== e.nameZhStem && lower.includes(ckw)) {
-        score += 5.0 + Math.min(ckw.length * 1.6, 9.5);
+        if (isGenericMetaToken(ckw)) {
+          score += 1.2;
+        } else {
+          score += 5.0 + Math.min(ckw.length * 1.6, 9.5);
+          hasDomainSignal = true;
+        }
         pushMatch(ckw);
       }
     }
 
-    // 5. IDF-weighted English token & stemmed matches
+    // 5. IDF-weighted English token & stemmed matches (dampening generic meta-tokens)
     for (let t = 0; t < queryTokens.length; t++) {
       const qTok = queryTokens[t];
+      const isGenericTok = isGenericMetaToken(qTok);
       const directWeight = e.tokenWeights.get(qTok);
       if (directWeight) {
         const idf = catalog.tokenIdf.get(qTok) || 1.5;
-        const isExactKw = e.asciiSingleKeywords.has(qTok);
-        score += directWeight * (0.65 + idf * 0.45) + (isExactKw ? 2.2 : 0);
+        if (isGenericTok) {
+          score += directWeight * (0.65 + idf * 0.45) * 0.2;
+        } else {
+          const isExactKw = e.asciiSingleKeywords.has(qTok);
+          score += directWeight * (0.65 + idf * 0.45) + (isExactKw ? 2.2 : 0);
+          hasDomainSignal = true;
+        }
         pushMatch(qTok);
       } else {
         const qStem = stemWord(qTok);
@@ -676,7 +729,13 @@ function scoreEntriesForText(rawText, catalog, divisionFilter = '') {
           const stemWeight = e.tokenWeights.get(qStem);
           if (stemWeight) {
             const idf = catalog.tokenIdf.get(qStem) || 1.3;
-            score += stemWeight * 0.75 * (0.6 + idf * 0.4);
+            const rawContribution = stemWeight * 0.75 * (0.6 + idf * 0.4);
+            if (isGenericTok || isGenericMetaToken(qStem)) {
+              score += rawContribution * 0.2;
+            } else {
+              score += rawContribution;
+              hasDomainSignal = true;
+            }
             pushMatch(qTok);
           }
         }
@@ -699,10 +758,15 @@ function scoreEntriesForText(rawText, catalog, divisionFilter = '') {
     }
 
     if (score > 0) {
+      const genericOnly =
+        !hasDomainSignal &&
+        ((matched.length > 0 && matched.every(isGenericMetaToken)) ||
+          (matched.length === 0 && bigramScore < 6 && queryHasGenericMeta));
       scored.push({
         role: e.role,
         rawScore: score,
         matchedKeywords: matched,
+        genericOnly,
         suggestedHostBot: e.role.hostBotAffinity || null,
       });
     }
@@ -724,7 +788,7 @@ export function routeMessage(text, rolesOrOptions = DEFAULT_ROLES, maybeOptions 
   const roles = Array.isArray(rolesOrOptions) ? rolesOrOptions : DEFAULT_ROLES;
   const options = Array.isArray(rolesOrOptions) ? (maybeOptions || {}) : (rolesOrOptions || {});
 
-  const minConfidence = typeof options.minConfidence === 'number' ? options.minConfidence : 35;
+  const minConfidence = typeof options.minConfidence === 'number' ? options.minConfidence : 55;
   const topK = typeof options.topK === 'number' ? Math.max(1, options.topK) : 5;
   const divisionFilter = String(options.division || '').trim().toLowerCase();
 
@@ -757,11 +821,15 @@ export function routeMessage(text, rolesOrOptions = DEFAULT_ROLES, maybeOptions 
 
   const catalog = compileCatalog(roles);
 
-  // 1. Check explicit @ag-<slug> handle mention
-  const explicitMatch = rawText.match(/@(ag-[a-z0-9][a-z0-9_-]{0,31})\b/i);
+  // 1. Check explicit @ag-<slug> handle mention (resolving only genuine 284-specialist handles)
+  const explicitMentionRe = /@(ag-[a-z0-9][a-z0-9_-]{0,31})\b/gi;
   let explicitRole = null;
-  if (explicitMatch) {
-    explicitRole = resolveRole(explicitMatch[1], roles);
+  for (const match of rawText.matchAll(explicitMentionRe)) {
+    const resolved = resolveRole(match[1], roles);
+    if (resolved) {
+      explicitRole = resolved;
+      break;
+    }
   }
 
   // 2. Fast conversational / acknowledgement skip filter
@@ -795,13 +863,16 @@ export function routeMessage(text, rolesOrOptions = DEFAULT_ROLES, maybeOptions 
       matchedKeywords: [`@${explicitRole.handle}`],
       suggestedHostBot: explicitRole.hostBotAffinity || null,
     };
-    const otherCandidates = rest.slice(0, topK - 1).map((item, idx) => ({
-      role: item.role,
-      score: Math.round(item.rawScore * 100) / 100,
-      confidence: calibrateConfidence(item.rawScore, rest[idx + 1]?.rawScore || secondRaw * 0.7),
-      matchedKeywords: item.matchedKeywords,
-      suggestedHostBot: item.suggestedHostBot,
-    }));
+    const otherCandidates = rest.slice(0, topK - 1).map((item, idx) => {
+      const rawConf = calibrateConfidence(item.rawScore, rest[idx + 1]?.rawScore || secondRaw * 0.7);
+      return {
+        role: item.role,
+        score: Math.round(item.rawScore * 100) / 100,
+        confidence: item.genericOnly ? Math.min(rawConf, 20) : rawConf,
+        matchedKeywords: item.matchedKeywords,
+        suggestedHostBot: item.suggestedHostBot,
+      };
+    });
     return {
       shouldRoute: true,
       reason: 'explicit_handle',
@@ -829,16 +900,31 @@ export function routeMessage(text, rolesOrOptions = DEFAULT_ROLES, maybeOptions 
 
   const candidates = scored.slice(0, topK).map((item, idx) => {
     const nextScore = idx === 0 ? (scored[1]?.rawScore || 0) : (scored[idx + 1]?.rawScore || 0);
+    const rawConf = calibrateConfidence(item.rawScore, nextScore);
     return {
       role: item.role,
       score: Math.round(item.rawScore * 100) / 100,
-      confidence: calibrateConfidence(item.rawScore, nextScore),
+      confidence: item.genericOnly ? Math.min(rawConf, 20) : rawConf,
       matchedKeywords: item.matchedKeywords,
+      genericOnly: Boolean(item.genericOnly),
       suggestedHostBot: item.suggestedHostBot,
     };
   });
 
   const primary = candidates[0];
+
+  if (primary.genericOnly) {
+    return {
+      shouldRoute: false,
+      reason: 'generic_only',
+      isConversationalSkip: false,
+      isMultiRole: false,
+      confidence: primary.confidence,
+      primary,
+      candidates,
+      explicitHandle: null,
+    };
+  }
 
   // Detect multi-role signal across complementary divisions/specialties
   let distinctHighCount = 1;

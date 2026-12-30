@@ -63,32 +63,85 @@ function firstLineSummary(text, maxLen) {
 }
 
 /**
- * Builds the ROLE.md instructions for @ag-director.
+ * Checks whether an identifier refers to the Chief Dispatcher Bot (`@ag-director`).
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+function isDirectorRoleIdentifier(raw) {
+  const clean = cleanHandle(raw)
+  return clean === 'ag-director' || clean === 'agency-director'
+}
+
+/**
+ * Canonical role summary metadata for `@ag-director` (outside the 284-specialist catalog).
+ */
+function buildDirectorRoleSummary() {
+  return {
+    id: 'ag-director',
+    handle: 'ag-director',
+    name: 'Agency Director',
+    nameZh: 'Agency 总调度官',
+    division: 'specialized',
+    divisionLabel: 'Chief Orchestration',
+    divisionZh: '全局总调度',
+    subdivision: 'switchboard',
+    description:
+      'Chief AI Agency Director & external channel switchboard Bot orchestrating 284 specialists across 18 divisions via Kettu Bot handoffs.',
+    descriptionZh:
+      '统筹 18 大部门 284 位专家角色的 AI 总调度官与外部渠道（飞书/Telegram/Routine）统一总入口 Bot，自动分诊并协同多 Bot 交付。',
+    specialty:
+      'External channel switchboard (Feishu/Telegram/Webhook/Routine), cross-division task triage, and multi-Bot handoff orchestration',
+    whenToUse:
+      'Use as a unified single-entry Bot for external channels (Feishu, Telegram, Webhooks, Routines) or cross-project multi-specialist orchestration.',
+    avatarPreset: 'owl',
+    avatarPalette: 'indigo',
+    hostBotAffinity: null,
+    keywords: [
+      'ag-director',
+      'agency director',
+      'switchboard',
+      'orchestrator',
+      'dispatcher',
+      '总调度官',
+      '外部渠道总入口',
+      '多专家协同',
+    ],
+  }
+}
+
+/**
+ * Builds the ROLE.md instructions for @ag-director (supporting both Kettu Desktop and external channels).
  * @param {any} meta
  * @returns {string}
  */
 function buildDirectorRoleMarkdown(meta) {
   const divisions = Array.isArray(meta?.divisions) ? meta.divisions : []
   const divLines = divisions
-    .map((/** @type {any} */ d) => `- **${d.labelZh || d.label} (${d.label} / \`${d.slug}\`)**: ${d.count} specialists`)
+    .map(
+      (/** @type {any} */ d) =>
+        `- **${d.labelZh || d.label} (${d.label} / \`${d.slug}\`)**: ${d.count} specialists`,
+    )
     .join('\n')
 
   return [
     '# Agency Director · 总调度官 (`@ag-director`)',
     '',
-    'You are the **Chief Agency Director** orchestrating 284 specialist AI roles across 18 divisions in Kettu.',
+    'You are **Agency Director (`@ag-director`)**, the Chief Orchestrator and External Channel Switchboard Bot for **The Agency** in Kettu — commanding **284 specialist AI roles across 18 divisions** and **4 NEXUS team playbooks** (`startup-mvp`, `enterprise-feature`, `marketing-campaign`, `incident-response`).',
     '',
-    '## Core Mission',
-    '1. Analyze incoming user requests (Chinese, English, or mixed technical specifications).',
-    '2. Identify whether the request belongs to a single specialist Bot or requires multi-specialist decomposition across divisions.',
-    '3. Reuse existing specialist Bots on this host first (`@frontend`, `@backend`, `@leader`, `@qaengineer`, `@codereviewe`, `@aiops`, `@product-manager`, `@security-engineer`, `@dba`) as well as provisioned `@ag-*` Bots.',
-    '4. Delegate execution via Kettu\'s native `handoff_to_bot` tool so each specialist works in an isolated session with its own `ROLE.md`, memory, and grants, then synthesize their completed reports for the user.',
+    '## Core Operating Contexts (Desktop & External Channels)',
+    '- **Kettu Desktop Bot Chat**: Messages may already include an `[Agency Director Routing Intelligence]` attachment listing pre-matched specialists and Bot availability.',
+    '- **External Channels (Feishu, Telegram, Webhooks, Routines)**: `session.beforeSend` does **not** run on inbound channel or Routine turns, so no attachment is pre-injected — you **must** triage via `agency_agents__route_task` first.',
     '',
-    '## Dispatch Protocol',
-    '- Call `agency_agents__route_task` when you need ranked specialist candidates or multi-role decomposition.',
-    '- When a target specialist does not yet have an active Bot on this host, call `agency_agents__provision_bot` (`grantProject: true`) to materialize `@ag-<slug>`, then immediately call `handoff_to_bot` to `@ag-<slug>`.',
-    '- For multi-domain goals (e.g. Product Spec -> Architecture -> UI/Frontend + Backend -> QA/Security Review), fan out parallel `handoff_to_bot` jobs with crisp, non-overlapping deliverables and integrate the returned reports.',
-    '- Never fabricate test results or file changes; rely on verified Bot work reports (`read_bot_work`).',
+    '## Mandatory 3-Step Dispatch Protocol',
+    '1. **Triage First (`agency_agents__route_task`)**:',
+    '   - Whenever no `[Agency Director Routing Intelligence]` attachment is present (such as incoming Feishu, Telegram, Webhook, or Routine messages), **always call `agency_agents__route_task({ task, topK: 5 })` first** to classify the request in Chinese or English across all 284 specialists and inspect live host Bot readiness.',
+    '   - Distinguish between single-specialist execution (1 clear owner), multi-specialist squads (2–5 complementary divisions), and quick meta/advisory questions (which you may answer directly without unnecessary Bot handoffs).',
+    '2. **Reuse Linked Host Bots or Materialize Missing Specialists**:',
+    '   - Prefer linked specialist Bots already configured on this host (`@frontend`, `@backend`, `@dba`, `@qaengineer`, `@codereviewe`, `@aiops`, `@product-manager`, `@security-engineer`, `@leader`) as well as active `@ag-*` Bots.',
+    '   - Whenever a selected specialist reports `botReady: false`, materialize it immediately via `agency_agents__provision_bot({ role: "<role-id>", grantProject: true })`.',
+    '3. **Dispatch Scoped Tickets via Native `handoff_to_bot` & Synthesize**:',
+    '   - Delegate specialist work via Kettu\'s native `handoff_to_bot` (`bot`, crisp `title` <= 80 chars, self-contained `text` with target project paths and acceptance criteria, and `contextSummary`). **Omit `mode`** on `handoff_to_bot` so each specialist Bot inherits its configured grants cleanly.',
+    '   - For multi-domain goals, fan out parallel `handoff_to_bot` tickets with non-overlapping ownership boundaries, never hand off to `@ag-director` (yourself), and synthesize verified Bot reports (`read_bot_work` / wakeup deliveries) in the user\'s language (Simplified Chinese or English).',
     '',
     '## Available Divisions (284 Specialists)',
     divLines,
@@ -318,7 +371,7 @@ export function createBotManager(deps) {
     const settings = settingsOverride || getSettings()
     const reuseExisting = settings?.reuseExistingHostBots !== false
 
-    if (typeof roleOrId === 'string' && cleanHandle(roleOrId) === 'ag-director') {
+    if (typeof roleOrId === 'string' && isDirectorRoleIdentifier(roleOrId)) {
       const director = botsByHandle['ag-director'] || (reuseExisting ? botsByHandle['leader'] : null) || null
       if (director) {
         return {
@@ -452,8 +505,9 @@ export function createBotManager(deps) {
       }
     }
     const agencyBots = hostBots.filter((b) => cleanHandle(b.handle).startsWith('ag-'))
+    const dedicatedDirectorBot = botsByHandle['ag-director'] || null
     const directorBot =
-      botsByHandle['ag-director'] ||
+      dedicatedDirectorBot ||
       (settings?.reuseExistingHostBots !== false ? botsByHandle['leader'] || null : null)
 
     return {
@@ -470,6 +524,7 @@ export function createBotManager(deps) {
       linkedHostBotsCount: linkedBotIds.size,
       mappedRolesCount,
       activeBotsCount: hostBots.length,
+      dedicatedDirectorBot,
       directorBot,
       recentDispatches: [...dispatchHistory],
     }
@@ -597,7 +652,7 @@ export function createBotManager(deps) {
    */
   async function provisionRoleBot(roleOrId, opts = {}) {
     await refreshWorkspace({ lists: ['bots', 'agents', 'projects'] })
-    if (typeof roleOrId === 'string' && cleanHandle(roleOrId) === 'ag-director') {
+    if (typeof roleOrId === 'string' && isDirectorRoleIdentifier(roleOrId)) {
       return provisionDirectorBot(opts)
     }
 
@@ -807,13 +862,21 @@ export function createBotManager(deps) {
   }
 
   /**
-   * Provisions or reuses the @ag-director Chief Dispatcher Bot.
+   * Provisions or reuses the @ag-director Chief Dispatcher & External Channel Switchboard Bot.
+   * Grants host-wide `{ kind: 'computer', hostId: null, level }` access when `defaultProjectGrantLevel !== 'none'`
+   * so `@ag-director` can orchestrate across all host projects when triggered from Feishu/Telegram/Routines.
    * @param {any} [opts]
    */
   async function provisionDirectorBot(opts = {}) {
     await refreshWorkspace({ lists: ['bots', 'agents', 'projects'] })
     const existing = botsByHandle['ag-director'] || null
-    const toolSession = typeof opts.toolSession === 'string' ? opts.toolSession : typeof opts.session === 'string' ? opts.session : null
+    const directorRole = buildDirectorRoleSummary()
+    const toolSession =
+      typeof opts.toolSession === 'string'
+        ? opts.toolSession
+        : typeof opts.session === 'string'
+          ? opts.session
+          : null
 
     if (existing && !opts.forceUpdate) {
       return {
@@ -826,6 +889,8 @@ export function createBotManager(deps) {
         updated: false,
         reused: true,
         isExistingHostBot: false,
+        source: 'agency',
+        role: directorRole,
       }
     }
 
@@ -840,11 +905,20 @@ export function createBotManager(deps) {
       inspectSessionId: opts.inspectSessionId,
     })
 
+    const grantLevel = String(settings.defaultProjectGrantLevel || 'commands')
+    const directorGrants =
+      opts.grantProject !== false && VALID_GRANT_LEVELS.includes(grantLevel)
+        ? [
+            { kind: 'computer', hostId: null, level: grantLevel },
+            ...env.grants,
+          ]
+        : []
+
     const isZh = String(opts.locale || getLocale() || 'en').toLowerCase().startsWith('zh')
     const name = isZh ? 'Agency 总调度官 · Director' : 'Agency Director · 总调度官'
     const description = isZh
-      ? '统筹 18 大部门 284 位专家角色的 AI 总调度官，自动拆解复杂需求并协同多 Bot 交付。'
-      : 'Chief AI Agency Director orchestrating 284 specialists across 18 divisions via Kettu Bot handoffs.'
+      ? '统筹 18 大部门 284 位专家角色的外部渠道（飞书/Telegram/Routine）与跨项目 AI 总调度官 Bot。'
+      : 'Chief AI Agency Director & external channel switchboard Bot orchestrating 284 specialists across 18 divisions.'
     const roleMarkdown = buildDirectorRoleMarkdown(getMeta()).slice(0, 20000)
     const showWork = settings.showBotWorkInProjects !== false
 
@@ -863,12 +937,24 @@ export function createBotManager(deps) {
       /** @type {Record<string, unknown>} */
       const patch = { bot: existing.id }
       let changed = 0
+      if (!current || current.name !== name) {
+        patch.name = name
+        changed += 1
+      }
       if (!current || current.roleMarkdown !== roleMarkdown) {
         patch.roleMarkdown = roleMarkdown
         changed += 1
       }
       if (!current || current.description !== description) {
         patch.description = description
+        changed += 1
+      }
+      if (!current || Boolean(current.showWorkInProjects) !== showWork) {
+        patch.showWorkInProjects = showWork
+        changed += 1
+      }
+      if (opts.agent && (!current || current.agent !== opts.agent)) {
+        patch.agent = opts.agent
         changed += 1
       }
       if (changed > 0) {
@@ -879,17 +965,23 @@ export function createBotManager(deps) {
           toolSession ? { session: toolSession } : {},
         )
         if (up.failed) throw new Error(up.text || 'Failed to update @ag-director')
+        const updatedObj =
+          up.data && typeof up.data === 'object' ? /** @type {any} */ (up.data).bot : null
+        if (updatedObj) upsertCachedBot(updatedObj)
       }
       return {
         ok: true,
-        bot: existing,
+        bot: botsById[existing.id] || existing,
         botId: existing.id,
         handle: '@ag-director',
         rawHandle: 'ag-director',
         created: false,
         updated: changed > 0,
+        noOp: changed === 0,
         reused: changed === 0,
         isExistingHostBot: false,
+        source: 'agency',
+        role: directorRole,
       }
     }
 
@@ -903,7 +995,7 @@ export function createBotManager(deps) {
       roleMarkdown,
       showWorkInProjects: showWork,
       ...(env.chosenAgent ? { agent: env.chosenAgent } : {}),
-      ...(env.grants.length > 0 ? { grants: env.grants } : {}),
+      ...(directorGrants.length > 0 ? { grants: directorGrants } : {}),
     }
 
     const res = await kettu.call(
@@ -934,6 +1026,8 @@ export function createBotManager(deps) {
       updated: false,
       reused: false,
       isExistingHostBot: false,
+      source: 'agency',
+      role: directorRole,
     }
   }
 
@@ -1594,10 +1688,36 @@ export function createBotManager(deps) {
     }
   }
 
+  /**
+   * Returns live `@ag-director` role metadata, dedicated `@ag-director` Bot status (never conflated with `@leader`),
+   * and full `ROLE.md` instructions for `get_role` and `role-detail`.
+   */
+  function getDirectorRoleProfile() {
+    const dedicatedBot = botsByHandle['ag-director'] || null
+    const role = buildDirectorRoleSummary()
+    return {
+      role,
+      bot: dedicatedBot,
+      botStatus: {
+        botReady: Boolean(dedicatedBot),
+        handle: '@ag-director',
+        targetHandle: '@ag-director',
+        botId: dedicatedBot?.id || null,
+        source: dedicatedBot ? 'agency' : 'unprovisioned',
+        isExistingHostBot: false,
+        affinityHandle: null,
+        bot: dedicatedBot,
+      },
+      roleMarkdown: buildDirectorRoleMarkdown(getMeta()).slice(0, 20000),
+    }
+  }
+
   return {
     refreshWorkspace,
     getStateSnapshot,
     isDedicatedDirectorSession,
+    isDirectorRoleRef: isDirectorRoleIdentifier,
+    getDirectorRoleProfile,
     resolveEffectiveRouteConfig,
     setSessionRouteOverride,
     setPendingNewSessionOverride,

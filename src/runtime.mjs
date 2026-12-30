@@ -3,7 +3,7 @@
 
 const DEFAULT_SETTINGS = {
   autoRouteMode: 'auto_handoff',
-  minConfidence: 35,
+  minConfidence: 55,
   autoProvisionBots: true,
   reuseExistingHostBots: true,
   defaultBotAgent: '',
@@ -30,19 +30,31 @@ function hasChinese(text) {
 }
 
 /**
- * Detects explicit @ag-<slug> mentions or /agency slash triggers in user message text.
+ * Detects explicit /agency slash triggers or resolved @ag-<284-role> specialist mentions in user text.
+ * Mentioning @ag-director or an unknown @ag-* handle is NOT treated as a 284-specialist explicit trigger.
  * @param {string} text
- * @returns {{ isExplicit: boolean, explicitHandle: string | null }}
+ * @param {any[]} roles
+ * @param {any} router
+ * @returns {{ isExplicit: boolean, isSlashCommand: boolean, explicitRole: any | null, explicitHandle: string | null }}
  */
-function detectExplicitAgencyTrigger(text) {
-  const mentionMatch = /(?:^|\s)@(ag-[a-z0-9][a-z0-9_-]{0,32})\b/i.exec(text)
-  if (mentionMatch) {
-    return { isExplicit: true, explicitHandle: mentionMatch[1].toLowerCase() }
+function detectExplicitAgencyTrigger(text, roles, router) {
+  const isSlashCommand = /^\s*\/agency(?:-(?:team|hire|role))?\b/i.test(text)
+  const mentionRe = /(?:^|\s)@(ag-[a-z0-9][a-z0-9_-]{0,32})\b/gi
+  let explicitRole = null
+  for (const match of text.matchAll(mentionRe)) {
+    const candidateHandle = match[1].toLowerCase()
+    const resolved = router.resolveRole(candidateHandle, roles)
+    if (resolved) {
+      explicitRole = resolved
+      break
+    }
   }
-  if (/^\s*\/agency(?:-(?:team|hire|role))?\b/i.test(text)) {
-    return { isExplicit: true, explicitHandle: null }
+  return {
+    isExplicit: Boolean(isSlashCommand || explicitRole),
+    isSlashCommand,
+    explicitRole,
+    explicitHandle: explicitRole ? explicitRole.handle : null,
   }
-  return { isExplicit: false, explicitHandle: null }
 }
 
 /**
@@ -298,7 +310,7 @@ export function registerPluginRuntime(env) {
     )
     currentSettings = {
       autoRouteMode: String(values[0] || 'auto_handoff'),
-      minConfidence: typeof values[1] === 'number' ? values[1] : Number(values[1]) || 35,
+      minConfidence: typeof values[1] === 'number' ? values[1] : Number(values[1]) || 55,
       autoProvisionBots: Boolean(values[2]),
       reuseExistingHostBots: Boolean(values[3]),
       defaultBotAgent: typeof values[4] === 'string' ? values[4] : '',
@@ -541,49 +553,47 @@ export function registerPluginRuntime(env) {
     }
 
     const routeCfg = botManager.resolveEffectiveRouteConfig(sessionId, currentSettings)
-    const explicit = detectExplicitAgencyTrigger(trimmed)
+    const roles = typeof getRoutingRoles === 'function' ? getRoutingRoles() : getRoles()
+    const explicit = detectExplicitAgencyTrigger(trimmed, roles, router)
     if (!routeCfg.enabled && !explicit.isExplicit) {
       return undefined
     }
 
-    const roles = typeof getRoutingRoles === 'function' ? getRoutingRoles() : getRoles()
-    const routingQuery = explicit.isExplicit
+    const routingQuery = explicit.isSlashCommand
       ? trimmed.replace(/^\s*\/agency(?:-(?:team|hire|role))?\s+/i, '').trim() || trimmed
       : trimmed
 
-    // Fast explicit @ag-<slug> override
+    // Fast explicit @ag-<284-specialist> override (never triggered by @ag-director or unknown @ag-*)
     let routed = null
-    if (explicit.explicitHandle) {
-      const explicitRole = router.resolveRole(explicit.explicitHandle, roles)
-      if (explicitRole) {
-        routed = {
-          shouldRoute: true,
-          reason: 'explicit_handle',
-          isConversationalSkip: false,
-          isMultiRole: false,
+    if (explicit.explicitRole) {
+      const explicitRole = explicit.explicitRole
+      routed = {
+        shouldRoute: true,
+        reason: 'explicit_handle',
+        isConversationalSkip: false,
+        isMultiRole: false,
+        confidence: 98,
+        explicitHandle: explicitRole.handle,
+        primary: {
+          role: explicitRole,
+          score: 100,
           confidence: 98,
-          explicitHandle: explicitRole.handle,
-          primary: {
+          matchedKeywords: [`@${explicitRole.handle}`],
+          suggestedHostBot: explicitRole.hostBotAffinity || null,
+        },
+        candidates: [
+          {
             role: explicitRole,
             score: 100,
             confidence: 98,
             matchedKeywords: [`@${explicitRole.handle}`],
             suggestedHostBot: explicitRole.hostBotAffinity || null,
           },
-          candidates: [
-            {
-              role: explicitRole,
-              score: 100,
-              confidence: 98,
-              matchedKeywords: [`@${explicitRole.handle}`],
-              suggestedHostBot: explicitRole.hostBotAffinity || null,
-            },
-          ],
-        }
+        ],
       }
     }
 
-    const minConfidence = explicit.isExplicit ? 10 : currentSettings.minConfidence
+    const minConfidence = explicit.isSlashCommand ? 10 : currentSettings.minConfidence
     if (!routed) {
       routed = router.routeMessage(routingQuery, roles, { minConfidence, topK: 4 })
     }
@@ -904,12 +914,56 @@ export function registerPluginRuntime(env) {
     const roleRef = String(args?.role || '').trim()
     if (!roleRef) throw new Error('role is required.')
 
+    const includePrompt = args?.includePrompt !== false
+
+    if (
+      typeof botManager.isDirectorRoleRef === 'function' &&
+      botManager.isDirectorRoleRef(roleRef)
+    ) {
+      const directorProfile = botManager.getDirectorRoleProfile()
+      const dedicatedBot = directorProfile.bot
+      /** @type {any[]} */
+      let directorWork = []
+      if (dedicatedBot?.id) {
+        try {
+          const workRes = await kettu.call('tools.call', 'read_bot_work', {
+            botId: dedicatedBot.id,
+          })
+          if (!workRes.failed && workRes.data && typeof workRes.data === 'object') {
+            directorWork = (/** @type {any} */ (workRes.data).requests || []).slice(0, 5)
+          }
+        } catch {
+          directorWork = []
+        }
+      }
+      const role = directorProfile.role
+      return {
+        id: role.id,
+        handle: `@${role.handle}`,
+        name: role.name,
+        nameZh: role.nameZh,
+        division: role.division,
+        divisionLabel: role.divisionLabel,
+        divisionZh: role.divisionZh,
+        subdivision: role.subdivision,
+        description: role.description,
+        descriptionZh: role.descriptionZh,
+        specialty: role.specialty,
+        whenToUse: role.whenToUse,
+        avatarPreset: role.avatarPreset,
+        avatarPalette: role.avatarPalette,
+        hostBotAffinity: null,
+        keywords: role.keywords,
+        botStatus: directorProfile.botStatus,
+        recentWork: directorWork,
+        ...(includePrompt ? { roleMarkdown: directorProfile.roleMarkdown } : {}),
+      }
+    }
+
     const role = router.resolveRole(roleRef, getRoles())
     if (!role) {
       throw new Error(`Specialist role "${roleRef}" not found in the 284-role catalog.`)
     }
-
-    const includePrompt = args?.includePrompt !== false
     const resolved = botManager.resolveBotForRole(role, currentSettings)
     /** @type {any[]} */
     let workItems = []
