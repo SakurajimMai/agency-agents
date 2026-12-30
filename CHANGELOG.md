@@ -2,7 +2,22 @@
 
 > **English** · [简体中文](./CHANGELOG.zh-CN.md)
 >
-> Architectural evolution, routing calibration, and UI changes for **Agency Agents (`agency-agents`)**. Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Return to [`README.md`](./README.md) for the project overview.
+> Architectural evolution, routing calibration, and UI changes for **Agency Agents (`agency-agents`)**. Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Return to [`.github/README.md`](./.github/README.md) for the full engineering overview or [`README.md`](./README.md) for the concise plugin guide.
+
+---
+
+## [0.1.4] - 2026-12-30
+
+### Added
+- **Kettu Marketplace Listing Metadata & Product Screenshots (`.kettu/listing.json` & `.kettu/screenshots/`)**:
+  - Added `.kettu/listing.json` with localized `en` and `zh-CN` Marketplace names, single-line descriptions, 9 discovery tags, 6 bilingual 1-line example prompts (`<= 120` chars each), and 4 high-resolution `1600×1000` dark-mode product screenshots (`01-command-center.png`, `02-statusbar-auto-routing.png`, `03-specialists-directory.png`, `04-team-dispatch.png`).
+  - Added plain-language `locales.en.about`, `locales["zh-CN"].about`, and `extensions["sh.kettu"].locales` summaries in `plugin.json` (`<= 1,000` chars) explaining automatic specialist dispatch, non-destructive host Bot reuse, on-demand `@ag-*` provisioning, and the dual statusbar buttons.
+  - Enriched the installed plugin page top card (`plugin-status` in `src/views.mjs`) with live stats (284 roles, 18 divisions, 4 team packs, routing mode & `55%` threshold, linked Bots, dispatches) and a 3-step quick usage guide.
+
+### Changed
+- **Separated Concise In-App Plugin Guide (`README*.md`) from Full GitHub Landing Page (`.github/README*.md`)**:
+  - Replaced root `README.md` and `README.zh-CN.md` with concise, zero-HTML, plain-Markdown end-user guides tailored for Kettu's in-app plugin and Marketplace page.
+  - Moved the full bilingual architecture documentation and 4-screenshot interface walkthrough gallery to `.github/README.md` and `.github/README.zh-CN.md` (rendered automatically on GitHub's repository home page).
 
 ---
 
@@ -11,8 +26,8 @@
 ### Added
 - **Full `@ag-director` External-Channel Switchboard & Cross-Project Orchestration**:
   - When provisioning `@ag-director` (with `defaultProjectGrantLevel !== "none"`), automatically attaches a host-wide `{ kind: "computer", hostId: null, level }` grant so `@ag-director` has cross-project filesystem and command access when invoked from external channels (Feishu, Telegram, Webhooks, or scheduled Routines) that lack a single bound project window.
-  - Upgraded `@ag-director` persona instructions (`buildDirectorRoleMarkdown` and `sh.kettu/roles/agency-director.md`) with a unified 3-step desktop and external-channel dispatch protocol: calls `agency_agents__route_task({ task, topK: 5 })` first whenever no `[Agency Director Routing Intelligence]` attachment is present, reuses linked host steward Bots (`@frontend`, `@backend`, `@dba`, etc.) or calls `agency_agents__provision_bot` on demand, omits `mode` on `handoff_to_bot` calls to inherit target Bot grants cleanly, and fans out parallel multi-specialist handoffs.
-  - Added decoupled `dedicatedDirectorBot` state tracking in `botManager.getStateSnapshot()` (distinct from `@leader` affinity) and enabled `agency_agents__get_role({ role: "ag-director", includePrompt })` plus `role-detail` profile inspection for `@ag-director`.
+  - Upgraded `@ag-director` persona instructions (`buildDirectorRoleMarkdown` and `sh.kettu/roles/agency-director.md`) with a unified 3-step desktop and external-channel dispatch protocol: calls `agency_agents__route_task({ task, topK: 5 })` first whenever no `[Agency Director Routing Intelligence]` attachment is present, non-destructively reuses matching custom Bots configured on the host or calls `agency_agents__provision_bot` on demand, omits `mode` on `handoff_to_bot` calls to inherit target Bot grants cleanly, and fans out parallel multi-specialist handoffs.
+  - Added decoupled `dedicatedDirectorBot` state tracking in `botManager.getStateSnapshot()` (distinct from custom host architecture Bot affinity) and enabled `agency_agents__get_role({ role: "ag-director", includePrompt })` plus `role-detail` profile inspection for `@ag-director`.
 - **Bilingual Engineering Documentation Suite & Vector Architecture Diagrams**:
   - Added default English primary documentation ([`README.md`](./README.md), [`CHANGELOG.md`](./CHANGELOG.md), [`docs/USAGE.md`](./docs/USAGE.md), [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)) and dark-theme vector diagrams ([`docs/assets/architecture.svg`](./docs/assets/architecture.svg), [`docs/assets/routing-flow.svg`](./docs/assets/routing-flow.svg)), paired 1:1 with Simplified Chinese counterparts ([`README.zh-CN.md`](./README.zh-CN.md), [`CHANGELOG.zh-CN.md`](./CHANGELOG.zh-CN.md), [`docs/USAGE.zh-CN.md`](./docs/USAGE.zh-CN.md), [`docs/ARCHITECTURE.zh-CN.md`](./docs/ARCHITECTURE.zh-CN.md), [`docs/assets/architecture.zh-CN.svg`](./docs/assets/architecture.zh-CN.svg), [`docs/assets/routing-flow.zh-CN.svg`](./docs/assets/routing-flow.zh-CN.svg)) and a 1-click English / 简体中文 navigation bar switcher.
   - Expanded `extensions["sh.kettu"].tags` in `plugin.json` with `productivity`, `multi-agent`, `automation`, and `team` discovery tags (9 tags total).

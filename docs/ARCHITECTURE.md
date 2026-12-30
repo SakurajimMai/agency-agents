@@ -2,7 +2,7 @@
 
 > **English** · [简体中文](./ARCHITECTURE.zh-CN.md)
 >
-> Contributor and maintainer reference for **Agency Agents (`agency-agents` v0.1.3)** covering module boundaries, QuickJS sandbox three-tier lazy-loaded catalog compilation, offline bilingual scoring and false-positive guards, Bot lifecycle and per-session isolation invariants, upstream sync pipeline, and Marketplace release gates. For project overview, see [`README.md`](../README.md); for end-user workflows, see [`docs/USAGE.md`](./USAGE.md); for release history, see [`CHANGELOG.md`](../CHANGELOG.md).
+> Contributor and maintainer reference for **Agency Agents (`agency-agents` v0.1.4)** covering module boundaries, QuickJS sandbox three-tier lazy-loaded catalog compilation, offline bilingual scoring and false-positive guards, Bot lifecycle and per-session isolation invariants, upstream sync pipeline, and Marketplace release gates. For project overview, see [`.github/README.md`](../.github/README.md) (or the concise in-app guide [`README.md`](../README.md)); for end-user workflows, see [`docs/USAGE.md`](./USAGE.md); for release history, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
 
@@ -26,14 +26,20 @@ agency-agents/
 ├── plugin.json                      # Agent Plugins 1.1.0 manifest (extensions["sh.kettu"], format: 1, api: 1)
 ├── package.json                     # Build, typecheck, and test scripts (zero third-party runtime deps)
 ├── jsconfig.json                    # Strict TypeScript CommonJS + ES2022 check on sh.kettu/**/*.js
-├── README.md                        # Default English architecture, routing, and setup overview
-├── README.zh-CN.md                  # Simplified Chinese architecture, routing, and setup overview
-├── CHANGELOG.md                     # Default English release changelog (v0.1.0 - v0.1.3)
-├── CHANGELOG.zh-CN.md               # Simplified Chinese release changelog (v0.1.0 - v0.1.3)
+├── README.md                        # Concise plain-Markdown end-user plugin page guide (English)
+├── README.zh-CN.md                  # Concise plain-Markdown end-user plugin page guide (Simplified Chinese)
+├── .github/
+│   ├── README.md                    # Full GitHub landing page & engineering documentation (English)
+│   └── README.zh-CN.md              # Full GitHub landing page & engineering documentation (Simplified Chinese)
+├── .kettu/
+│   ├── listing.json                 # Kettu Marketplace listing metadata, prompts, and screenshot manifest
+│   └── screenshots/                 # 4 high-resolution 1600x1000 PNG Marketplace product screenshots
+├── CHANGELOG.md                     # Default English release changelog (v0.1.0 - v0.1.4)
+├── CHANGELOG.zh-CN.md               # Simplified Chinese release changelog (v0.1.0 - v0.1.4)
 ├── AGENTS.md                        # Kettu plugin development loop and repository invariants
 ├── LICENSE                          # MIT License (preserving upstream msitarzewski/agency-agents notice)
 ├── assets/
-│   └── icon.png                     # Sole binary file: square PNG plugin icon (<= 512 KB)
+│   └── icon.png                     # Square PNG plugin icon (<= 512 KB)
 ├── data/
 │   └── i18n-zh-supplement.json      # Simplified Chinese role names, summaries, and localized domain keywords
 ├── docs/
@@ -85,7 +91,7 @@ agency-agents/
 ### 3.1 QuickJS Wasm Runtime Constraints
 1. **Minimal Global Environment**: `sh.kettu/main.js` executes with only six globals (`kettu`, `console`, `setTimeout`, `clearTimeout`, `module`, `exports`). It must never reference Node.js globals (`require`, `process`, `Buffer`) or browser globals (`fetch`, `URL`, `TextEncoder`, `Intl`, `window`, `document`), and must never invoke `eval`, `new Function`, or dynamic `import()`.
 2. **Top-Level Synchronous Registration**: Every `kettu.on(...)` listener and `exports.<toolName>` function must be registered synchronously during top-level script evaluation without heavy parsing or async blocking before registration.
-3. **Zero Binary Archives & Readable Multi-Line Source**: No `.gz` or `.zip` binary archives are committed; `assets/icon.png` is the sole binary file. `sh.kettu/main.js` preserves 2-space indented JSON and multi-line Markdown (`avgLineLength < 60`, `maxLineLength <= 450`, total size `< 8 MB`).
+3. **Zero Binary Archives & Readable Multi-Line Source**: No `.gz` or `.zip` binary archives are committed; `assets/icon.png` and `.kettu/screenshots/*.png` (`<= 512 KB` each) are the only binary files. `sh.kettu/main.js` preserves 2-space indented JSON and multi-line Markdown (`avgLineLength < 60`, `maxLineLength <= 450`, total size `< 8 MB`).
 4. **`500 ms` Wall-Clock Hook Ceiling**: `session.beforeSend` carries a hard `500 ms` wall-clock timeout including cold-start script loading.
 
 ### 3.2 3-Tier Lazy-Loaded Catalog & Pre-Sorted Integer Binary Index (`scripts/build.mjs`)
@@ -156,7 +162,7 @@ When a prompt spans multiple domain clauses or invokes `/agency-team`, `decompos
 1. **Zero Mutation on Non-`@ag-*` Host Bots**: When `roleBindings` or `hostBotAffinity` resolves to a pre-existing user Bot, `provisionRoleBot` returns `{ reused: true, isExistingHostBot: true }` immediately and never calls `update_bot`.
 2. **Pre-Update Diff Check Before `update_bot`**: Kettu's `update_bot` returns `failed: true` when called with zero effective field changes. Before updating an `@ag-*` or `@ag-director` Bot under `forceUpdate: true`, the manager fetches `get_bot` and diffs `name`, `description`, `roleMarkdown`, `showWorkInProjects`, and `agent`, returning idempotently when unchanged.
 3. **`@ag-director` Cross-Project `computer` Grant & Decoupled State**:
-   - `getStateSnapshot()` tracks `dedicatedDirectorBot` (`botsByHandle['ag-director']` only) separately from `directorBot` (which includes `@leader` affinity) so views and `get_role({ role: "ag-director" })` accurately report whether `@ag-director` itself is provisioned.
+   - `getStateSnapshot()` tracks `dedicatedDirectorBot` (`botsByHandle['ag-director']` only) separately from `directorBot` (which includes custom host `architecture` affinity) so views and `get_role({ role: "ag-director" })` accurately report whether `@ag-director` itself is provisioned.
    - When `defaultProjectGrantLevel !== "none"` and `grantProject !== false`, `provisionDirectorBot` attaches `{ kind: "computer", hostId: null, level }` in `grants`, giving `@ag-director` cross-project orchestration access when invoked from Feishu, Telegram, Webhooks, or scheduled Routines without an active project window.
 4. **Always Pass `bot.id` to `read_bot_work`**: Work ledger queries strictly pass the underlying `bot.id` (e.g., `bot-4ab50a9e4854`), never `@handle`.
 5. **`session` Option Isolation Between UI Events and Agent Tools**: Kettu permits `{ session }` on `tools.call` only during an active `exports.<toolName>(args, context)` invocation. UI callbacks (`view.action`, `slot.run`, `action.run`) pass `inspectSessionId` via `extractContextEnv` for read-only session lookup and omit `{ session }` on `tools.call`.
@@ -192,7 +198,7 @@ npm run build && npm run check && node --test
 ## 7. WCAG 2.1 AA Declarative Views & Accessibility Invariants
 
 Edits to the 6 views in `src/views.mjs` must preserve the invariants enforced by automated tests:
-1. **Explicit Bilingual Status Badges (WCAG 1.4.1 & 3.1.2)**: Every `ViewBadge` (`<= 40` chars) pairs `@handle` with an explicit localized status word (`@frontend · Linked` / `已关联`, `@ag-xxx · Ready` / `已就绪`, `@ag-xxx · On-demand` / `按需创建`), never leaking raw English status enums into `zh-CN` views.
+1. **Explicit Bilingual Status Badges (WCAG 1.4.1 & 3.1.2)**: Every `ViewBadge` (`<= 40` chars) pairs `@handle` with an explicit localized status word (`Linked` / `已关联`, `Ready` / `已就绪`, `On-demand` / `按需创建`), never leaking raw English status enums into `zh-CN` views.
 2. **Zero Sensory Direction Words (WCAG 1.3.3)**: Titles, notes, disclosure descriptions (including `hub-director-disclosure`), and form hints avoid screen-relative directional phrasing and dangling separators.
 3. **Keyboard Type-Ahead Friendly Choices (`buildSpecialistChoices`)**: Select menus stay `<= 48` items (under Kettu's `50`-choice ceiling), cover all 18 divisions, and start every `label` directly with an alphanumeric or CJK character (no leading decorative emojis).
 4. **Streamlined Hero & Progressive Disclosure**: `hub-setup-buttons` keeps only `sync-host-bots` (`primary: true`) and the 4 NEXUS team packs on the hero surface; the optional `@ag-director` external switchboard stays inside collapsed `hub-director-disclosure` (`open: false`), and `refreshSeconds` is omitted whenever no work items exist to prevent idle polling.
@@ -210,7 +216,7 @@ node --test     # Run all 23 sandbox integration, anti-false-positive, WCAG & Ti
 ```
 
 **Kettu Marketplace Release Gate Checklist**:
-- `plugin.json` and `package.json` versions match (`0.1.3`), single-line `description` strings remain concise (`47` EN chars / `24` ZH chars), and `tags` stay `<= 12` (`9` tags).
-- `assets/icon.png` is the sole binary file in the repository (`docs/assets/*.svg` are pure UTF-8 XML text with zero NUL bytes), with zero `.gz` / `.zip` archives or symlinks.
+- `plugin.json` and `package.json` versions match (`0.1.4`), single-line `description` strings remain concise (`47` EN chars / `24` ZH chars), `locales.*.about` stay `<= 1,000` chars, and `tags` stay `<= 12` (`9` tags).
+- `assets/icon.png` and `.kettu/screenshots/*.png` (`<= 512 KB` each) are the only binary files in the repository (`docs/assets/*.svg` are pure UTF-8 XML text with zero NUL bytes), with zero `.gz` / `.zip` archives or symlinks.
 - `sh.kettu/main.js` size `< 8 MB` (`~4.79 MB`), `avgLineLength < 60` (`54.2`), `maxLineLength <= 450` (`352`), and `0` Tier-2 static scanner hits.
-- Total non-ignored packaged files `< 400` (`36` files) and total repository size `< 10 MB` (`~5.7 MB`).
+- Total non-ignored packaged files `< 400` (`43` files) and total repository size `< 10 MB` (`~7.1 MB`).

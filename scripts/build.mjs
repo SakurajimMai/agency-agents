@@ -461,11 +461,52 @@ export async function buildPluginBundle(options = {}) {
     throw new Error('Catalog contains 0 roles')
   }
 
+  const CANONICAL_AFFINITY_BY_ROLE_ID = {
+    'ag-ui-designer': 'frontend',
+    'ag-ux-architect': 'frontend',
+    'ag-frontend-developer': 'frontend',
+    'ag-api-platform-engineer': 'backend',
+    'ag-backend-architect': 'backend',
+    'ag-senior-developer': 'backend',
+    'ag-multi-agent-systems-architect': 'architecture',
+    'ag-software-architect': 'architecture',
+    'ag-senior-project-manager': 'architecture',
+    'ag-agents-orchestrator': 'architecture',
+    'ag-master-plan-architect': 'architecture',
+    'ag-api-tester': 'testing',
+    'ag-evidence-collector': 'testing',
+    'ag-performance-benchmarker': 'testing',
+    'ag-reality-checker': 'testing',
+    'ag-test-automation-engineer': 'testing',
+    'ag-test-results-analyzer': 'testing',
+    'ag-ui-finish-gate-reviewer': 'code-review',
+    'ag-code-reviewer': 'code-review',
+    'ag-minimal-change-engineer': 'code-review',
+    'ag-devops-automator': 'devops',
+    'ag-incident-response-commander': 'devops',
+    'ag-platform-engineer': 'devops',
+    'ag-infrastructure-maintainer': 'devops',
+    'ag-feedback-synthesizer': 'product',
+    'ag-product-manager': 'product',
+    'ag-sprint-prioritizer': 'product',
+    'ag-ai-code-sec-auditor': 'security',
+    'ag-application-security-engineer': 'security',
+    'ag-cloud-security-architect': 'security',
+    'ag-penetration-tester': 'security',
+    'ag-security-architect': 'security',
+    'ag-senior-secops-engineer': 'security',
+    'ag-data-engineer': 'database',
+    'ag-database-optimizer': 'database',
+    'ag-database-reliability-engineer': 'database',
+    'ag-gaussdb-expert-engineer': 'database',
+  }
+
   const lightRoles = []
   const roleHeads = []
   const roleExtras = []
 
   for (const role of roles) {
+    role.hostBotAffinity = CANONICAL_AFFINITY_BY_ROLE_ID[role.id] || null
     const { roleMarkdown: _ignoredPrompt, ...summary } = role
     lightRoles.push(summary)
     roleHeads.push({

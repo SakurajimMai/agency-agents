@@ -2,7 +2,7 @@
 
 > [English](./ARCHITECTURE.md) · **简体中文**
 >
-> 本文档面向插件贡献者与维护者，说明 **Agency 专家团队（`agency-agents` v0.1.3）** 的模块边界、QuickJS 沙箱三级懒加载编译机制、双语离线打分与防误触模型、Bot 生命周期与单会话隔离不变量、上游同步流水线及发布检查标准。项目总览请参阅 [`README.zh-CN.md`](../README.zh-CN.md)，用户操作指南请参阅 [`docs/USAGE.zh-CN.md`](./USAGE.zh-CN.md)，版本变更记录请参阅 [`CHANGELOG.zh-CN.md`](../CHANGELOG.zh-CN.md)。
+> 本文档面向插件贡献者与维护者，说明 **Agency 专家团队（`agency-agents` v0.1.4）** 的模块边界、QuickJS 沙箱三级懒加载编译机制、双语离线打分与防误触模型、Bot 生命周期与单会话隔离不变量、上游同步流水线及发布检查标准。项目总览请参阅 [`.github/README.zh-CN.md`](../.github/README.zh-CN.md)（或客户端简明指南 [`README.zh-CN.md`](../README.zh-CN.md)），用户操作指南请参阅 [`docs/USAGE.zh-CN.md`](./USAGE.zh-CN.md)，版本变更记录请参阅 [`CHANGELOG.zh-CN.md`](../CHANGELOG.zh-CN.md)。
 
 ---
 
@@ -26,14 +26,20 @@ agency-agents/
 ├── plugin.json                      # Agent Plugins 1.1.0 清单 (extensions["sh.kettu"], format: 1, api: 1)
 ├── package.json                     # 构建、类型检查与测试脚本（零运行时第三方依赖）
 ├── jsconfig.json                    # TypeScript CommonJS + ES2022 严格检查 sh.kettu/**/*.js
-├── README.md                        # 默认英文项目架构、路由机制与接入总览
-├── README.zh-CN.md                  # 简体中文项目架构、路由机制、安装与配置总览
-├── CHANGELOG.md                     # 默认英文版本更新日志 (v0.1.0 - v0.1.3)
-├── CHANGELOG.zh-CN.md               # 简体中文版本更新日志 (v0.1.0 - v0.1.3)
+├── README.md                        # Kettu 插件页简明纯 Markdown 用户指南（英文）
+├── README.zh-CN.md                  # Kettu 插件页简明纯 Markdown 用户指南（简体中文）
+├── .github/
+│   ├── README.md                    # GitHub 仓库首页完整架构与工程文档（英文）
+│   └── README.zh-CN.md              # GitHub 仓库首页完整架构与工程文档（简体中文）
+├── .kettu/
+│   ├── listing.json                 # Kettu Marketplace 市场页元数据、示例提示词与截图清单
+│   └── screenshots/                 # 4 张 1600x1000 高清深色产品实机界面截图
+├── CHANGELOG.md                     # 默认英文版本更新日志 (v0.1.0 - v0.1.4)
+├── CHANGELOG.zh-CN.md               # 简体中文版本更新日志 (v0.1.0 - v0.1.4)
 ├── AGENTS.md                        # Kettu 插件开发循环与仓库约束
 ├── LICENSE                          # MIT 开源协议（含上游 msitarzewski/agency-agents 署名）
 ├── assets/
-│   └── icon.png                     # 唯一二进制文件：方形 PNG 插件图标 (<= 512 KB)
+│   └── icon.png                     # 方形 PNG 插件图标 (<= 512 KB)
 ├── data/
 │   └── i18n-zh-supplement.json      # 简体中文角色译名、简介与本土化领域关键词补充词典
 ├── docs/
@@ -85,7 +91,7 @@ agency-agents/
 ### 3.1 QuickJS Wasm 运行时约束
 1. **全局环境最小集**：`sh.kettu/main.js` 仅拥有 `kettu`、`console`、`setTimeout`、`clearTimeout`、`module`、`exports` 6 个全局绑定；严禁引用任何 Node.js（`require`、`process`、`Buffer`）或浏览器（`fetch`、`URL`、`TextEncoder`、`Intl`、`window`、`document`）对象，严禁使用 `eval`、`new Function` 或动态 `import()`。
 2. **顶层同步监听注册**：所有 `kettu.on(...)` 事件处理器与 `exports.<toolName>` 必须在脚本加载顶层同步注册完毕，顶层不得执行耗时解析或异步等待。
-3. **零二进制归档与可读多行代码**：仓库不保存任何 `.gz` / `.zip` 二进制压缩档，`assets/icon.png` 为唯一二进制文件；`sh.kettu/main.js` 全文保持 2 空格缩进 JSON 与多行原始 Markdown（`avgLineLength < 60`，`maxLineLength <= 450`，体积 `< 8 MB`）。
+3. **零二进制归档与可读多行代码**：仓库不保存任何 `.gz` / `.zip` 二进制压缩档，仅包含 `assets/icon.png` 与 `.kettu/screenshots/*.png`（单张 `<= 512 KB`）PNG 图片资产；`sh.kettu/main.js` 全文保持 2 空格缩进 JSON 与多行原始 Markdown（`avgLineLength < 60`，`maxLineLength <= 450`，体积 `< 8 MB`）。
 4. **`500 ms` 钩子墙钟硬时限**：`session.beforeSend` 包含冷启动脚本加载在内的总墙钟时限为 `500 ms`。
 
 ### 3.2 三级按需懒加载目录与预排序整数二分索引（`scripts/build.mjs`）
@@ -156,7 +162,7 @@ flowchart LR
 1. **非 `@ag-*` 宿主机既有 Bot 零改写**：命中 `roleBindings` 或 `hostBotAffinity` 的宿主机原有管家 Bot 时，`provisionRoleBot` 直接返回 `{ reused: true, isExistingHostBot: true }`，绝不调用 `update_bot`。
 2. **`update_bot` 零变更前置比对**：Kettu 的 `update_bot` 在所有字段未发生实际变化时会返回 `failed: true`；因此在 `forceUpdate: true` 更新 `@ag-*` 或 `@ag-director` 前，先通过 `get_bot` 逐项比对 `name`、`description`、`roleMarkdown`、`showWorkInProjects` 与 `agent`，无变更时直接幂等返回。
 3. **`@ag-director` 跨项目 `computer` 授权与独立状态追踪**：
-   - `getStateSnapshot()` 同时维护 `dedicatedDirectorBot`（仅匹配 `botsByHandle['ag-director']`）与 `directorBot`（含 `@leader` 亲和），确保 UI 与 `get_role({ role: "ag-director" })` 准确反映 `@ag-director` 本身是否已创建。
+   - `getStateSnapshot()` 同时维护 `dedicatedDirectorBot`（仅匹配 `botsByHandle['ag-director']`）与 `directorBot`（含本机自定义 `architecture` 领域亲和），确保 UI 与 `get_role({ role: "ag-director" })` 准确反映 `@ag-director` 本身是否已创建。
    - `provisionDirectorBot` 在 `defaultProjectGrantLevel !== "none"` 且 `grantProject !== false` 时，自动在 `grants` 中写入 `{ kind: "computer", hostId: null, level }`，使 `@ag-director` 从飞书、Telegram、Webhook 或定时 Routine 等无项目上下文的外部渠道接单时具备跨项目编排权限。
 4. **`read_bot_work` 严格传入 `bot.id`**：查询工单台账时始终传递底层 `bot.id`（如 `bot-4ab50a9e4854`），绝不传入 `@handle`。
 5. **UI 事件与 Agent 工具调用的 `session` 隔离**：`tools.call` 的 `{ session }` 选项仅限活跃的 `exports.<toolName>(args, context)` 调用期内传入；来自 `view.action`、`slot.run`、`action.run` 的界面点击统一通过 `extractContextEnv` 使用 `inspectSessionId` 查询只读会话元数据，不传 `{ session }`。
@@ -192,7 +198,7 @@ npm run build && npm run check && node --test
 ## 7. WCAG 2.1 AA 声明式视图与无障碍规范
 
 修改 `src/views.mjs` 中的 6 个视图时须保持以下由自动化测试守护的约束：
-1. **显式双语状态徽标（WCAG 1.4.1 & 3.1.2）**：所有 `ViewBadge`（`<= 40` 字符）同时携带 `@handle` 与本地化状态词（`@frontend · 已关联`、`@ag-xxx · 已就绪`、`@ag-xxx · 按需创建`），`zh-CN` 界面不泄漏原始英文状态枚举。
+1. **显式双语状态徽标（WCAG 1.4.1 & 3.1.2）**：所有 `ViewBadge`（`<= 40` 字符）同时携带 `@handle` 与本地化状态词（`已关联`、`已就绪`、`按需创建`），`zh-CN` 界面不泄漏原始英文状态枚举。
 2. **零视觉方位指示词（WCAG 1.3.3）**：所有标题、提示、折叠面板说明（含 `hub-director-disclosure`）与表单描述均不使用依赖屏幕视觉方位的相对指示词，且不含悬空分隔符。
 3. **键盘首字母定位友好（`buildSpecialistChoices`）**：下拉选项总数 `<= 48`（低于 Kettu `50` 项上限），覆盖全部 18 个部门的代表专家，所有 `label` 直接以中英文角色名开头（无前导 Emoji）。
 4. **首屏减法与按需渐进披露**：`hub-setup-buttons` 首屏仅保留 `sync-host-bots`（`primary: true`）与 4 套 NEXUS 团队包；可选的 `@ag-director` 外部渠道总机置于默认折叠的 `hub-director-disclosure`（`open: false`）中，且在无工单记录时省略 `refreshSeconds` 避免空闲轮询。
@@ -210,7 +216,7 @@ node --test     # 运行全部 23 项沙箱集成、防误触回归、WCAG 无�
 ```
 
 **Kettu Marketplace 发布门禁核对项**：
-- `plugin.json` 与 `package.json` 版本号一致（当前 `0.1.3`），单行 `description` 保持精炼（英文 47 字符 / 中文 24 字符），`tags` 数量 `<= 12`（当前 9 个）。
-- `assets/icon.png` 为仓库唯一二进制文件（`docs/assets/*.svg` 为纯 UTF-8 XML 文本，零 NUL 字节），无任何 `.gz` / `.zip` 压缩归档或符号链接。
+- `plugin.json` 与 `package.json` 版本号一致（当前 `0.1.4`），单行 `description` 保持精炼（英文 47 字符 / 中文 24 字符），`locales.*.about` `<= 1,000` 字符，`tags` 数量 `<= 12`（当前 9 个）。
+- `assets/icon.png` 与 `.kettu/screenshots/*.png`（单张 `<= 512 KB`）为仓库仅有的 PNG 图片资产（`docs/assets/*.svg` 为纯 UTF-8 XML 文本，零 NUL 字节），无任何 `.gz` / `.zip` 压缩归档或符号链接。
 - `sh.kettu/main.js` 体积 `< 8 MB`（当前约 `4.79 MB`），`avgLineLength < 60`（当前 `54.2`），`maxLineLength <= 450`（当前 `352`），Tier-2 静态扫描命中数为 `0`。
-- 非忽略文件总数 `< 400`（当前 36 个文件），仓库打包总大小 `< 10 MB`（当前约 `5.7 MB`）。
+- 非忽略文件总数 `< 400`（当前 43 个文件），仓库打包总大小 `< 10 MB`（当前约 `7.1 MB`）。

@@ -13,15 +13,15 @@ import {
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, '..')
 
 /**
- * Representative 9 pre-existing specialist Bots on this Kettu host (#9).
+ * Clean generic custom domain Bots fixture testing host-independent affinity across all 9 domain categories.
  */
 function createHostBotsFixture() {
   return [
     {
-      id: 'bot-c87941d025f2',
-      name: '后端研发管家',
-      handle: 'backend',
-      agent: 'antigravity~20x',
+      id: 'bot-api-01',
+      name: 'API Service Steward',
+      handle: 'api-dev',
+      agent: 'claude-code',
       state: 'idle',
       unread: false,
       working: 0,
@@ -29,42 +29,31 @@ function createHostBotsFixture() {
       sessionId: null,
     },
     {
-      id: 'bot-4ab50a9e4854',
-      name: '前端研发管家',
-      handle: 'frontend',
-      agent: 'antigravity~20x',
+      id: 'bot-web-02',
+      name: 'Web UI Steward',
+      handle: 'web-dev',
+      agent: 'claude-code',
       state: 'idle',
       unread: false,
       working: 1,
       needsUser: 0,
-      sessionId: 'sess-frontend-main',
+      sessionId: 'sess-web-main',
     },
     {
-      id: 'bot-83adb14101c6',
-      name: '项目技术负责人',
-      handle: 'leader',
+      id: 'bot-arch-03',
+      name: 'Architecture Steward',
+      handle: 'arch-lead',
       agent: 'codex',
       state: 'idle',
       unread: false,
       working: 0,
       needsUser: 0,
-      sessionId: 'sess-leader-main',
+      sessionId: 'sess-arch-main',
     },
     {
-      id: 'bot-5488582119ee',
-      name: '软件测试管家',
-      handle: 'qaengineer',
-      agent: 'codex',
-      state: 'idle',
-      unread: false,
-      working: 0,
-      needsUser: 0,
-      sessionId: null,
-    },
-    {
-      id: 'bot-a5c927ec4965',
-      name: '独立代码审查官',
-      handle: 'codereviewe',
+      id: 'bot-qa-04',
+      name: 'Quality Assurance Steward',
+      handle: 'qa-runner',
       agent: 'codex',
       state: 'idle',
       unread: false,
@@ -73,10 +62,10 @@ function createHostBotsFixture() {
       sessionId: null,
     },
     {
-      id: 'bot-dc772180f318',
-      name: '服务器运维管家',
-      handle: 'aiops',
-      agent: 'antigravity~20x',
+      id: 'bot-review-05',
+      name: 'Code Review Steward',
+      handle: 'code-reviewer',
+      agent: 'codex',
       state: 'idle',
       unread: false,
       working: 0,
@@ -84,9 +73,9 @@ function createHostBotsFixture() {
       sessionId: null,
     },
     {
-      id: 'bot-b055a131e962',
-      name: '产品需求管家',
-      handle: 'product-manager',
+      id: 'bot-ops-06',
+      name: 'DevOps Steward',
+      handle: 'devops-bot',
       agent: 'claude-code',
       state: 'idle',
       unread: false,
@@ -95,9 +84,9 @@ function createHostBotsFixture() {
       sessionId: null,
     },
     {
-      id: 'bot-a241e81f740f',
-      name: '安全审计管家',
-      handle: 'security-engineer',
+      id: 'bot-pm-07',
+      name: 'Product Steward',
+      handle: 'pm-bot',
       agent: 'claude-code',
       state: 'idle',
       unread: false,
@@ -106,9 +95,20 @@ function createHostBotsFixture() {
       sessionId: null,
     },
     {
-      id: 'bot-0fce6549afed',
-      name: '数据库专家',
-      handle: 'dba',
+      id: 'bot-sec-08',
+      name: 'Security Steward',
+      handle: 'sec-auditor',
+      agent: 'claude-code',
+      state: 'idle',
+      unread: false,
+      working: 0,
+      needsUser: 0,
+      sessionId: null,
+    },
+    {
+      id: 'bot-db-09',
+      name: 'Database Steward',
+      handle: 'db-steward',
       agent: 'claude-code',
       state: 'idle',
       unread: false,
@@ -143,46 +143,46 @@ function createHarness(overrides = {}) {
       {
         id: 'sess-user-1',
         title: 'Build Web App',
-        project: '/root/code/agency-agents',
-        projectPath: '/root/code/agency-agents',
-        projectKey: 'local/agency-agents',
-        projectName: 'agency-agents',
-        agent: 'antigravity~20x',
+        project: '/workspace/demo-app',
+        projectPath: '/workspace/demo-app',
+        projectKey: 'local/demo-app',
+        projectName: 'demo-app',
+        agent: 'claude-code',
         state: 'ready',
         origin: 'user',
       },
       {
         id: 'sess-user-2',
         title: 'Casual Discussion',
-        project: '/root/code/agency-agents',
-        projectPath: '/root/code/agency-agents',
-        projectKey: 'local/agency-agents',
-        projectName: 'agency-agents',
-        agent: 'antigravity~20x',
+        project: '/workspace/demo-app',
+        projectPath: '/workspace/demo-app',
+        projectKey: 'local/demo-app',
+        projectName: 'demo-app',
+        agent: 'claude-code',
         state: 'ready',
         origin: 'user',
       },
       {
         id: 'sess-bot-work-1',
         title: 'Bot Work',
-        project: '/root/code/agency-agents',
-        projectKey: 'local/agency-agents',
-        projectName: 'agency-agents',
-        agent: 'antigravity~20x',
+        project: '/workspace/demo-app',
+        projectKey: 'local/demo-app',
+        projectName: 'demo-app',
+        agent: 'claude-code',
         state: 'running',
         origin: 'bot_work',
       },
       {
-        id: 'sess-frontend-main',
-        title: '前端研发管家',
+        id: 'sess-web-main',
+        title: 'Web UI Steward',
         project: '/scratch',
-        agent: 'antigravity~20x',
+        agent: 'claude-code',
         state: 'ready',
         origin: 'bot_main',
       },
       {
-        id: 'sess-leader-main',
-        title: '项目技术负责人',
+        id: 'sess-arch-main',
+        title: 'Architecture Steward',
         project: '/scratch',
         agent: 'codex',
         state: 'ready',
@@ -192,7 +192,7 @@ function createHarness(overrides = {}) {
         id: 'sess-director-main',
         title: 'Agency 总调度官 (@ag-director)',
         project: '/scratch',
-        agent: 'antigravity~20x',
+        agent: 'claude-code',
         state: 'ready',
         origin: 'bot_main',
       },
@@ -209,17 +209,17 @@ function createHarness(overrides = {}) {
     workspace: {
       agents: [
         {
-          id: 'antigravity~20x',
-          name: 'Antigravity',
-          harness: 'antigravity',
+          id: 'claude-code',
+          name: 'Claude Code',
+          harness: 'claude-code',
           state: 'ready',
           version: '1.0',
           default: true,
         },
         {
-          id: 'claude-code',
-          name: 'Claude Code',
-          harness: 'claude-code',
+          id: 'codex',
+          name: 'Codex',
+          harness: 'codex',
           state: 'ready',
           version: '1.0',
           default: false,
@@ -227,9 +227,9 @@ function createHarness(overrides = {}) {
       ],
       projects: [
         {
-          projectKey: 'local/agency-agents',
-          projectName: 'agency-agents',
-          projectPath: '/root/code/agency-agents',
+          projectKey: 'local/demo-app',
+          projectName: 'demo-app',
+          projectPath: '/workspace/demo-app',
           missing: false,
           pinned: true,
           archived: false,
@@ -266,7 +266,7 @@ function createHarness(overrides = {}) {
           description: String(call.input.description || ''),
           roleMarkdown: String(call.input.roleMarkdown || ''),
           showWorkInProjects: Boolean(call.input.showWorkInProjects),
-          agent: String(call.input.agent || 'antigravity~20x'),
+          agent: String(call.input.agent || 'claude-code'),
           state: 'idle',
           unread: false,
           working: 0,
@@ -373,9 +373,9 @@ test('cold load + session.beforeSend executes well under 500ms deadline and rout
     `Expected cold load + beforeSend wall time < 350ms (< 500ms deadline), got ${bestColdWallMs.toFixed(1)}ms`,
   )
   assert.ok(answer?.attach?.length === 1)
-  assert.match(answer.attach[0].title, /@frontend/)
+  assert.match(answer.attach[0].title, /@web-dev/)
   assert.match(answer.attach[0].text, /handoff_to_bot/)
-  assert.match(answer.attach[0].text, /@frontend/)
+  assert.match(answer.attach[0].text, /@web-dev/)
 
   // Warm beforeSend benchmark (2 samples + CPU time guard against host load preemption / major GC)
   const warmEffectiveRuns = []
@@ -396,16 +396,16 @@ test('cold load + session.beforeSend executes well under 500ms deadline and rout
   const bestWarmMs = Math.min(...warmEffectiveRuns)
   assert.ok(bestWarmMs < 25, `Expected warm beforeSend < 25ms, got min=${bestWarmMs.toFixed(2)}ms`)
   assert.ok(dbaHook?.attach?.[0])
-  assert.match(dbaHook.attach[0].text, /@dba/)
+  assert.match(dbaHook.attach[0].text, /@db-steward/)
 
-  // Code review affinity -> @codereviewe (exact spelling without trailing r!)
+  // Code review affinity -> @code-reviewer
   const reviewHook = await plugin.hook('session.beforeSend', {
     sessionId: 'sess-user-1',
     session: { id: 'sess-user-1', origin: 'user' },
     text: 'Please do a thorough code review on this pull request for race conditions and maintainability',
   })
   assert.ok(reviewHook?.attach?.[0])
-  assert.match(reviewHook.attach[0].text, /@codereviewe\b/)
+  assert.match(reviewHook.attach[0].text, /@code-reviewer\b/)
 
   // Unprovisioned specialist -> instructs provision_bot + handoff_to_bot
   const spatialHook = await plugin.hook('session.beforeSend', {
@@ -436,16 +436,16 @@ test('cold load + session.beforeSend executes well under 500ms deadline and rout
   assert.equal(workRes, undefined)
 
   const specialistMainRes = await plugin.hook('session.beforeSend', {
-    sessionId: 'sess-frontend-main',
-    session: { id: 'sess-frontend-main', title: '前端研发管家', origin: 'bot_main' },
+    sessionId: 'sess-web-main',
+    session: { id: 'sess-web-main', title: 'Web UI Steward', origin: 'bot_main' },
     text: 'Build a React component with Tailwind CSS',
   })
   assert.equal(specialistMainRes, undefined)
 
-  // @leader bot_main must also be skipped (never confused with @ag-director!)
+  // Custom architecture bot_main must also be skipped (never confused with @ag-director!)
   const leaderMainRes = await plugin.hook('session.beforeSend', {
-    sessionId: 'sess-leader-main',
-    session: { id: 'sess-leader-main', title: '项目技术负责人', origin: 'bot_main' },
+    sessionId: 'sess-arch-main',
+    session: { id: 'sess-arch-main', title: 'Architecture Steward', origin: 'bot_main' },
     text: 'Build a React component with Tailwind CSS',
   })
   assert.equal(leaderMainRes, undefined)
@@ -456,7 +456,7 @@ test('cold load + session.beforeSend executes well under 500ms deadline and rout
     text: 'Build a React component with Tailwind CSS',
   })
   assert.ok(directorMainRes?.attach?.[0])
-  assert.match(directorMainRes.attach[0].text, /@frontend/)
+  assert.match(directorMainRes.attach[0].text, /@web-dev/)
 })
 
 test('auto_persona, suggest_only, and off modes behave according to settings', async () => {
@@ -507,17 +507,17 @@ test('all 5 agent tools work end-to-end, guard update_bot no-ops, never mutate u
     { session: 'sess-user-1' },
   )
   assert.equal(routed.shouldRoute, true)
-  assert.equal(routed.primary.targetBotHandle, '@aiops')
+  assert.equal(routed.primary.targetBotHandle, '@devops-bot')
   assert.equal(routed.primary.isExistingHostBot, true)
 
-  // 2. provision_bot on role with existing host Bot affinity -> reuses @frontend, zero create_bot or update_bot!
+  // 2. provision_bot on role with existing host Bot affinity -> reuses @web-dev, zero create_bot or update_bot!
   const reusedFrontend = await plugin.tool(
     'provision_bot',
     { role: 'ag-frontend-developer', grantProject: true, forceUpdate: true },
     { session: 'sess-user-1' },
   )
   assert.equal(reusedFrontend.reused, true)
-  assert.equal(reusedFrontend.handle, '@frontend')
+  assert.equal(reusedFrontend.handle, '@web-dev')
   assert.equal(createdBots.length, 0)
   assert.equal(updatedBots.length, 0)
 
@@ -530,7 +530,7 @@ test('all 5 agent tools work end-to-end, guard update_bot no-ops, never mutate u
   assert.equal(createdSpatial.created, true)
   assert.equal(createdSpatial.handle, '@ag-visionos-spatial-engineer')
   assert.equal(createdBots.length, 1)
-  assert.equal(createdBots[0].input.grants[0].path, '/root/code/agency-agents')
+  assert.equal(createdBots[0].input.grants[0].path, '/workspace/demo-app')
   assert.equal(createdBots[0].input.grants[0].level, 'commands')
 
   // Repeat with forceUpdate: true when nothing changed -> guarded against no-op update_bot!
@@ -605,7 +605,7 @@ test('all 6 views, 6 slots, 4 search actions, and @ mentions render and execute 
         name: 'dispatch_bot',
         input: { task: 'Fix React hydration bug', role: 'ag-frontend-developer' },
         status: 'completed',
-        output: JSON.stringify({ handle: '@frontend', botId: 'bot-4ab50a9e4854', requestId: 'req-1' }),
+        output: JSON.stringify({ handle: '@web-dev', botId: 'bot-web-02', requestId: 'req-1' }),
       },
     },
   })
@@ -796,7 +796,7 @@ test('WCAG 2.1 AA: explicit bilingual status badges (<=40 chars), localized work
       id: 'bot-ag-long-1',
       name: 'Drupal 购物车工程师',
       handle: 'ag-drupal-shopping-cart-engineer',
-      agent: 'antigravity~20x',
+      agent: 'claude-code',
       state: 'idle',
       unread: false,
       working: 0,
@@ -830,7 +830,7 @@ test('WCAG 2.1 AA: explicit bilingual status badges (<=40 chars), localized work
         assert.match(badgeText, locale === 'zh-CN' ? /已就绪|就绪/ : /Ready/)
       } else if (row.id === 'ag-frontend-developer') {
         assert.equal(badgeTone, 'info')
-        assert.equal(badgeText, locale === 'zh-CN' ? '@frontend · 已关联' : '@frontend · Linked')
+        assert.equal(badgeText, locale === 'zh-CN' ? '@web-dev · 已关联' : '@web-dev · Linked')
       } else if (row.id === 'ag-visionos-spatial-engineer') {
         assert.equal(badgeTone, 'neutral')
         assert.equal(
@@ -936,8 +936,8 @@ test('WCAG 2.1 AA: explicit bilingual status badges (<=40 chars), localized work
             status: toolStatus,
             output: JSON.stringify({
               roleId: 'ag-database-optimizer',
-              handle: '@dba',
-              botId: 'bot-0fce6549afed',
+              handle: '@db-steward',
+              botId: 'bot-db-09',
               reusedHostBot: true,
               requestId: 'req-99',
             }),
@@ -1148,7 +1148,7 @@ test('WCAG & UX: unified dispatch forms, type-ahead choice labels across all 18 
   const highRoleField = highConfForm.fields.find((f) => f.key === 'role')
   assert.equal(highRoleField.value, 'ag-database-optimizer')
   const matchedOption = highRoleField.options.find((o) => o.value === 'ag-database-optimizer')
-  assert.match(matchedOption.label, /\(@dba · \d+% 匹配\)$/)
+  assert.match(matchedOption.label, /\(@db-steward · \d+% 匹配\)$/)
 
   // Explicit @handle in slot.run DOES pass params.role
   const explicitSlot = await activeHarness.plugin.hook('slot.run', {
@@ -1159,7 +1159,7 @@ test('WCAG & UX: unified dispatch forms, type-ahead choice labels across all 18 
   })
   assert.equal(explicitSlot.open.params.role, 'ag-visionos-spatial-engineer')
 
-  // 4. role-detail compose-mention inserts botStatus.targetHandle (@frontend when linked, @ag-* when unprovisioned)
+  // 4. role-detail compose-mention inserts botStatus.targetHandle (@web-dev when linked, @ag-* when unprovisioned)
   await activeHarness.plugin.hook('view.action', {
     view: 'role-detail',
     action: 'compose-mention',
@@ -1167,9 +1167,9 @@ test('WCAG & UX: unified dispatch forms, type-ahead choice labels across all 18 
     locale: 'zh-CN',
   })
   const linkedCompose = activeHarness.plugin.opened.find(
-    (item) => item.kind === 'compose' && item.text === '@frontend ',
+    (item) => item.kind === 'compose' && item.text === '@web-dev ',
   )
-  assert.ok(linkedCompose, 'Expected compose-mention to insert @frontend for affinity-linked role')
+  assert.ok(linkedCompose, 'Expected compose-mention to insert @web-dev for affinity-linked role')
 
   await activeHarness.plugin.hook('view.action', {
     view: 'role-detail',
@@ -1270,8 +1270,8 @@ test('dual statusbar pills: agency-status opens catalog-pane directory while age
   // 2. Specialist Bot sessions (bot_work and non-director bot_main) -> passive DIRECT indicator & polite notice on click
   for (const botSess of [
     { id: 'sess-bot-work-1', origin: 'bot_work', title: 'Bot Work' },
-    { id: 'sess-frontend-main', origin: 'bot_main', title: '前端研发管家' },
-    { id: 'sess-leader-main', origin: 'bot_main', title: '项目技术负责人' },
+    { id: 'sess-web-main', origin: 'bot_main', title: 'Web UI Steward' },
+    { id: 'sess-arch-main', origin: 'bot_main', title: 'Architecture Steward' },
   ]) {
     for (const locale of ['zh-CN', 'en']) {
       const botItem = await plugin.hook('slot.item', {
@@ -1328,7 +1328,7 @@ test('dual statusbar pills: agency-status opens catalog-pane directory while age
   // Global agency-status pill is updated and never overridden per session
   assertValidStatusbarSlotItem(plugin.items.get('agency-status'), 'globalCatalogStatus')
   assert.equal(plugin.items.get('agency-status')?.value, '284 · 9 Bot')
-  assert.equal(plugin.items.get('agency-status/sess-frontend-main'), undefined)
+  assert.equal(plugin.items.get('agency-status/sess-web-main'), undefined)
 
   // Provisioning a new @ag-* Bot or workspace.changed(['bots']) updates global agency-status count (9 -> 10), and app.locale updates its language
   await plugin.tool(
@@ -1347,7 +1347,7 @@ test('dual statusbar pills: agency-status opens catalog-pane directory while age
   assert.equal(plugin.items.get('agency-status')?.value, '284 · 10 Bot')
 
   // Passive Bot sessions remembered by slot.item kept their passive badge on agency-route-toggle even after global changes!
-  assert.equal(plugin.items.get('agency-route-toggle/sess-frontend-main')?.value, '直连')
+  assert.equal(plugin.items.get('agency-route-toggle/sess-web-main')?.value, '直连')
 })
 
 test('per-session toggle OFF isolates Session A while leaving Session B ON (even across syncUiIndicators), and preserves explicit triggers', async () => {
@@ -1436,7 +1436,7 @@ test('per-session toggle OFF isolates Session A while leaving Session B ON (even
     text: '帮我写一个 React + Tailwind 响应式仪表盘前端组件并优化渲染性能',
   })
   assert.ok(ordinaryInB?.attach?.length === 1, 'Session B must remain ON and auto-route')
-  assert.match(ordinaryInB.attach[0].text, /@frontend/)
+  assert.match(ordinaryInB.attach[0].text, /@web-dev/)
 
   // Persisted in storage and survives plugin reload
   const savedOverrides = plugin.storage.get('sessionRouteOverrides')
@@ -1496,7 +1496,7 @@ test('when global autoRouteMode is off, toggling Session A ON enables auto_hando
   })
   assert.ok(routedInA?.attach?.length === 1)
   assert.match(routedInA.attach[0].text, /handoff_to_bot/)
-  assert.match(routedInA.attach[0].text, /@dba/)
+  assert.match(routedInA.attach[0].text, /@db-steward/)
 
   // Session B remains OFF!
   const itemB = await plugin.hook('slot.item', {
@@ -1688,7 +1688,7 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
     'Cold-start settings.changed must preserve persisted OFF override on sess-user-1',
   )
   // Unvisited passive Bot sessions (slot.item was never called!) must be pinned to 直连, never inheriting ON!
-  for (const botSid of ['sess-bot-work-1', 'sess-frontend-main', 'sess-leader-main']) {
+  for (const botSid of ['sess-bot-work-1', 'sess-web-main', 'sess-arch-main']) {
     const botPinned = coldSettingsHarness.plugin.items.get(`agency-route-toggle/${botSid}`)
     assertValidStatusbarSlotItem(botPinned, `coldSettingsBot(${botSid})`)
     assert.equal(botPinned.id, 'agency-route-bot')
@@ -1708,7 +1708,7 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
   assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle')?.value, 'ON')
   assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-user-1')?.value, 'OFF')
   assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-bot-work-1')?.value, 'DIRECT')
-  assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-frontend-main')?.value, 'DIRECT')
+  assert.equal(coldLocaleHarness.plugin.items.get('agency-route-toggle/sess-web-main')?.value, 'DIRECT')
 
   // Newly spawned bot_work session from dispatch_bot is also pinned to DIRECT immediately on agency-route-toggle
   const dispatched = await coldLocaleHarness.plugin.tool(
@@ -1827,8 +1827,8 @@ test('v0.1.3 regression: beforeSend false-positive immunity, hub-director-disclo
 
   // Meanwhile genuine domain prompts in session 1 (ON) route cleanly at >= 60% confidence (> 55% default)
   for (const [domainPrompt, expectedSnippet] of [
-    ['帮我优化这个 React + Tailwind 组件的渲染性能', /@frontend/],
-    ['排查 PostgreSQL 慢查询和索引', /@dba/],
+    ['帮我优化这个 React + Tailwind 组件的渲染性能', /@web-dev/],
+    ['排查 PostgreSQL 慢查询和索引', /@db-steward/],
     ['做一次 WCAG 2.1 AA 无障碍审计', /ag-section-508-a11y|ag-accessibility-auditor/],
   ]) {
     const res = await plugin.hook('session.beforeSend', {
@@ -1888,7 +1888,7 @@ test('v0.1.3 regression: beforeSend false-positive immunity, hub-director-disclo
   assert.equal(
     preDirector.botStatus.botReady,
     false,
-    'Dedicated @ag-director status must be false before @ag-director is created even if @leader exists',
+    'Dedicated @ag-director status must be false before @ag-director is created even if a custom architecture Bot exists',
   )
   assert.ok(preDirector.roleMarkdown.includes('agency_agents__route_task'))
   assert.ok(preDirector.roleMarkdown.includes('handoff_to_bot'))
@@ -1940,15 +1940,26 @@ test('v0.1.3 regression: beforeSend false-positive immunity, hub-director-disclo
   assert.equal(noGrantHarness.createdBots[0].input.grants, undefined)
 })
 
-test('Marketplace v0.1.3 readability & binary-free audit: zero .gz archives, avgLineLength < 60, maxLineLength <= 450, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
+test('Marketplace v0.1.4 readability & binary-free audit: zero .gz archives, valid PNG assets, avgLineLength < 60, maxLineLength <= 450, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
   // 0. Manifest & package version parity + Marketplace budget check
   const pluginManifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8'))
   const packageJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8'))
-  assert.equal(pluginManifest.version, '0.1.3')
+  assert.equal(pluginManifest.version, '0.1.4')
   assert.equal(packageJson.version, pluginManifest.version)
   assert.equal(pluginManifest.description.length, 47)
   assert.equal(pluginManifest.locales.en.description.length, 47)
   assert.equal(pluginManifest.locales['zh-CN'].description.length, 24)
+  for (const locObj of [pluginManifest.locales, pluginManifest.extensions['sh.kettu'].locales]) {
+    assert.ok(locObj && typeof locObj === 'object')
+    for (const lang of ['en', 'zh-CN']) {
+      assert.ok(
+        typeof locObj[lang]?.about === 'string' &&
+          locObj[lang].about.length >= 120 &&
+          locObj[lang].about.length <= 1000,
+        `Expected ${lang}.about in 120..1000 chars`,
+      )
+    }
+  }
   const kettuExt = pluginManifest.extensions['sh.kettu']
   assert.equal(kettuExt.description.en.length, 47)
   assert.equal(kettuExt.description['zh-CN'].length, 24)
@@ -1957,7 +1968,9 @@ test('Marketplace v0.1.3 readability & binary-free audit: zero .gz archives, avg
   assert.equal(minConfSetting?.default, 55)
   assert.equal(fs.existsSync(path.join(PLUGIN_ROOT, 'CHANGELOG.md')), true)
 
-  // 1. Walk every non-ignored file in repository: assets/icon.png must be the ONLY binary file!
+  // 1. Walk every non-ignored file in repository: only assets/icon.png and .kettu/screenshots/*.png may be binary!
+  const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const PNG_IEND = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
   const binaryFiles = []
   let totalFiles = 0
   let totalBytes = 0
@@ -1983,15 +1996,35 @@ test('Marketplace v0.1.3 readability & binary-free audit: zero .gz archives, avg
       const buf = fs.readFileSync(fullPath)
       if (buf.includes(0)) {
         binaryFiles.push(relPath)
+        assert.ok(
+          relPath === 'assets/icon.png' || /^\.kettu\/screenshots\/[0-9a-z-]+\.png$/.test(relPath),
+          `Unexpected non-allowlisted binary file: ${relPath}`,
+        )
+        assert.ok(buf.length <= 512 * 1024, `PNG asset exceeds 512 KB budget: ${relPath} (${buf.length})`)
+        assert.equal(buf.subarray(0, 8).equals(PNG_SIG), true, `Invalid PNG magic header: ${relPath}`)
+        assert.equal(buf.subarray(12, 16).toString('ascii'), 'IHDR', `Missing PNG IHDR: ${relPath}`)
+        assert.equal(buf.subarray(buf.length - 12).equals(PNG_IEND), true, `Missing PNG IEND: ${relPath}`)
+        if (relPath.startsWith('.kettu/screenshots/')) {
+          const width = buf.readUInt32BE(16)
+          const height = buf.readUInt32BE(20)
+          assert.equal(width, 1600, `Expected 1600px screenshot width for ${relPath}, got ${width}`)
+          assert.equal(height, 1000, `Expected 1000px screenshot height for ${relPath}, got ${height}`)
+        }
       }
     }
   }
   walkRepo(PLUGIN_ROOT)
 
   assert.deepEqual(
-    binaryFiles,
-    ['assets/icon.png'],
-    `Expected assets/icon.png to be the sole binary file, found: ${binaryFiles.join(', ')}`,
+    binaryFiles.sort(),
+    [
+      '.kettu/screenshots/01-command-center.png',
+      '.kettu/screenshots/02-statusbar-auto-routing.png',
+      '.kettu/screenshots/03-specialists-directory.png',
+      '.kettu/screenshots/04-team-dispatch.png',
+      'assets/icon.png',
+    ],
+    `Expected icon + 4 Marketplace screenshots as the only binary files, found: ${binaryFiles.join(', ')}`,
   )
   assert.ok(totalFiles < 400, `Expected < 400 packaged files, got ${totalFiles}`)
   assert.ok(totalBytes < 10 * 1024 * 1024, `Expected < 10 MB total repo size, got ${totalBytes}`)
@@ -2151,4 +2184,188 @@ test('Marketplace v0.1.3 readability & binary-free audit: zero .gz archives, avg
       `Runtime roleMarkdown mismatch on ${roleId}`,
     )
   }
+})
+
+test('v0.1.4 Marketplace listing (.kettu/listing.json), plugin-status quick guide, concise root README, and .github/README relative links', async () => {
+  // 1. Validate .kettu/listing.json against Kettu publishing.md contract
+  const listingPath = path.join(PLUGIN_ROOT, '.kettu', 'listing.json')
+  assert.equal(fs.existsSync(listingPath), true, 'Missing .kettu/listing.json')
+  const listing = JSON.parse(fs.readFileSync(listingPath, 'utf8'))
+
+  assert.equal(listing.language, 'en')
+  assert.ok(typeof listing.name === 'string' && listing.name.length > 0 && listing.name.length <= 60)
+  assert.equal(/[\r\n]/.test(listing.name), false)
+  assert.ok(
+    typeof listing.description === 'string' &&
+      listing.description.length > 0 &&
+      listing.description.length <= 60,
+  )
+  assert.equal(/[\r\n]/.test(listing.description), false)
+  assert.ok(Array.isArray(listing.tags) && listing.tags.length === 9 && listing.tags.length <= 12)
+
+  assert.ok(
+    Array.isArray(listing.screenshots) &&
+      listing.screenshots.length === 4 &&
+      listing.screenshots.length <= 8,
+  )
+  for (const shotRel of listing.screenshots) {
+    const shotFull = path.join(PLUGIN_ROOT, shotRel)
+    assert.equal(fs.existsSync(shotFull), true, `Missing screenshot referenced in listing.json: ${shotRel}`)
+    const st = fs.statSync(shotFull)
+    assert.ok(st.size > 10 * 1024 && st.size <= 512 * 1024, `Screenshot ${shotRel} size out of budget: ${st.size}`)
+  }
+
+  for (const lang of ['en', 'zh-CN']) {
+    const prompts = listing.examples?.[lang]
+    assert.ok(Array.isArray(prompts) && prompts.length === 6 && prompts.length <= 6, `Invalid examples.${lang}`)
+    for (const ex of prompts) {
+      assert.ok(typeof ex === 'string' && ex.trim().length > 0 && ex.length <= 120, `Example > 120 chars: "${ex}"`)
+      assert.equal(/[\r\n]/.test(ex), false, `Multi-line example forbidden: "${ex}"`)
+    }
+  }
+
+  const zhLocale = listing.locales?.['zh-CN']
+  assert.ok(zhLocale && typeof zhLocale === 'object')
+  assert.equal(zhLocale.name, 'Agency 专家团队')
+  assert.ok(zhLocale.name.length <= 60 && !/[\r\n]/.test(zhLocale.name))
+  assert.ok(
+    typeof zhLocale.description === 'string' &&
+      zhLocale.description.length === 24 &&
+      zhLocale.description.length <= 60 &&
+      !/[\r\n]/.test(zhLocale.description),
+  )
+
+  // 2. Validate plugin-status enriched quick usage guide in zh-CN and en
+  const { plugin } = createHarness()
+  for (const locale of ['zh-CN', 'en']) {
+    const statusView = await plugin.hook('view.data', { view: 'plugin-status', params: {}, locale })
+    assert.ok(typeof statusView?.text === 'string' && statusView.text.length > 80 && statusView.text.length <= 480)
+    assertNoSpatialOrDanglingText(statusView.text, `plugin-status(${locale}).text`)
+    assert.match(statusView.text, /284/)
+    assert.match(statusView.text, /18/)
+    assert.match(statusView.text, /55%/)
+    assert.match(statusView.text, /\/agency/)
+    assert.match(statusView.text, locale === 'zh-CN' ? /专家路由/ : /Agency Router/)
+    assert.match(statusView.text, locale === 'zh-CN' ? /专家目录/ : /Specialists/)
+  }
+
+  // 3. Validate root README.md & README.zh-CN.md conciseness (<= 65 lines, zero raw HTML tags)
+  for (const rootReadme of ['README.md', 'README.zh-CN.md']) {
+    const text = fs.readFileSync(path.join(PLUGIN_ROOT, rootReadme), 'utf8')
+    const lines = text.trimEnd().split('\n')
+    assert.ok(lines.length >= 15 && lines.length <= 65, `${rootReadme} must stay concise (<= 65 lines), got ${lines.length}`)
+    assert.equal(
+      /<\/?(?:div|p|img|sub|sup|span|table|tr|td|th|br|a)\b/i.test(text),
+      false,
+      `${rootReadme} must contain zero raw HTML tags for Kettu plain-Markdown plugin page rendering`,
+    )
+    assert.match(text, /55%/)
+    assert.match(text, /\/agency-team/)
+  }
+
+  // 4. Validate .github/README.md & .github/README.zh-CN.md exist, embed all 4 screenshots, and have 0 broken relative links
+  for (const ghReadme of ['.github/README.md', '.github/README.zh-CN.md']) {
+    const fullPath = path.join(PLUGIN_ROOT, ghReadme)
+    assert.equal(fs.existsSync(fullPath), true, `Missing ${ghReadme}`)
+    const baseDir = path.dirname(fullPath)
+    const content = fs.readFileSync(fullPath, 'utf8')
+
+    for (const shotRel of listing.screenshots) {
+      assert.ok(
+        content.includes(`../${shotRel}`),
+        `Expected ${ghReadme} to embed ../${shotRel}`,
+      )
+    }
+
+    // Check every Markdown link [label](target) and HTML src/href="../..." or "./..."
+    const linkTargets = []
+    for (const m of content.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {
+      linkTargets.push(m[1].trim())
+    }
+    for (const m of content.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
+      linkTargets.push(m[1].trim())
+    }
+
+    for (const target of linkTargets) {
+      if (/^https?:\/\//i.test(target) || target.startsWith('#')) continue
+      const cleanRel = target.split('#')[0]
+      if (!cleanRel) continue
+      const resolved = path.resolve(baseDir, cleanRel)
+      assert.equal(
+        fs.existsSync(resolved),
+        true,
+        `Broken relative link "${target}" in ${ghReadme} (resolved: ${resolved})`,
+      )
+    }
+  }
+
+  // 5. Host-agnostic environment sanitization check across ALL non-PNG files (including sh.kettu/main.js!)
+  const ALLOWED_AFFINITY_CATEGORIES = new Set([
+    'frontend',
+    'backend',
+    'architecture',
+    'testing',
+    'code-review',
+    'devops',
+    'product',
+    'security',
+    'database',
+  ])
+  const { roles: checkedRoles } = loadCatalog()
+  for (const r of checkedRoles) {
+    if (r.hostBotAffinity !== null) {
+      assert.equal(
+        ALLOWED_AFFINITY_CATEGORIES.has(r.hostBotAffinity),
+        true,
+        `Unexpected non-universal hostBotAffinity "${r.hostBotAffinity}" on ${r.id}`,
+      )
+    }
+  }
+
+  const genericLeakPatterns = [
+    new RegExp('/' + 'root' + '/'),
+    /~20x\b/,
+    /(?:研发|测试|运维|需求|审计)管家|独立代码|项目技术负责/,
+  ]
+  const docAndUiNonAgHandleRe = /@(?:frontend|backend|dba|leader)\b/
+
+  function checkSanitizedTree(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name === '.git' || ent.name === 'node_modules') continue
+      const full = path.join(dir, ent.name)
+      const rel = path.relative(PLUGIN_ROOT, full).split(path.sep).join('/')
+      if (ent.isDirectory()) {
+        checkSanitizedTree(full)
+        continue
+      }
+      if (rel.endsWith('.png') || rel === 'test/plugin.test.mjs') continue
+      const txt = fs.readFileSync(full, 'utf8')
+      for (const re of genericLeakPatterns) {
+        const match = txt.match(re)
+        assert.equal(
+          match,
+          null,
+          `Host environment leak (${re} -> "${match?.[0]}") found in ${rel}`,
+        )
+      }
+      if (
+        rel === 'plugin.json' ||
+        rel.startsWith('.kettu/') ||
+        rel.startsWith('.github/') ||
+        rel.startsWith('README') ||
+        rel.startsWith('CHANGELOG') ||
+        rel.startsWith('docs/') ||
+        rel.startsWith('skills/') ||
+        rel.startsWith('src/')
+      ) {
+        const handleLeak = txt.match(docAndUiNonAgHandleRe)
+        assert.equal(
+          handleLeak,
+          null,
+          `Non-@ag-* personal host Bot handle ("${handleLeak?.[0]}") found in ${rel}`,
+        )
+      }
+    }
+  }
+  checkSanitizedTree(PLUGIN_ROOT)
 })

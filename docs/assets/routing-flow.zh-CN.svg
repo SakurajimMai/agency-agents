@@ -81,7 +81,7 @@
   <text x="828" y="196" fill="#8c92a1" font-size="10.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">用户手动指定的目标 Bot 优先</text>
   <rect x="816" y="212" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
   <text x="828" y="230" fill="#d1d5db" font-size="11.2" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">2. 已有 @ag-* / 宿主亲和</text>
-  <text x="828" y="246" fill="#7fb9f2" font-size="9.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@frontend · @backend · @dba…</text>
+  <text x="828" y="246" fill="#7fb9f2" font-size="9.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">本机已有管家 Bot 与 @ag-*</text>
   <rect x="816" y="262" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
   <text x="828" y="280" fill="#d1d5db" font-size="11.2" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">3. 按需创建 provision_bot</text>
   <text x="828" y="296" fill="#8c92a1" font-size="10.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">自动写入 ROLE.md 与项目授权</text>

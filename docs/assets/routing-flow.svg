@@ -81,7 +81,7 @@
   <text x="828" y="196" fill="#8c92a1" font-size="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">User-pinned target Bot first</text>
   <rect x="816" y="212" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
   <text x="828" y="230" fill="#d1d5db" font-size="10" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">2. Existing @ag-* / Affinity</text>
-  <text x="828" y="246" fill="#7fb9f2" font-size="9.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@frontend · @backend · @dba…</text>
+  <text x="828" y="246" fill="#7fb9f2" font-size="9.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Custom Host Bots &amp; @ag-*</text>
   <rect x="816" y="262" width="184" height="42" rx="9" fill="#171922" stroke="#2c2f3b"/>
   <text x="828" y="280" fill="#d1d5db" font-size="10.8" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">3. On-Demand provision_bot</text>
   <text x="828" y="296" fill="#8c92a1" font-size="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Writes ROLE.md &amp; dir grant</text>

@@ -137,7 +137,7 @@ function buildDirectorRoleMarkdown(meta) {
     '   - Whenever no `[Agency Director Routing Intelligence]` attachment is present (such as incoming Feishu, Telegram, Webhook, or Routine messages), **always call `agency_agents__route_task({ task, topK: 5 })` first** to classify the request in Chinese or English across all 284 specialists and inspect live host Bot readiness.',
     '   - Distinguish between single-specialist execution (1 clear owner), multi-specialist squads (2–5 complementary divisions), and quick meta/advisory questions (which you may answer directly without unnecessary Bot handoffs).',
     '2. **Reuse Linked Host Bots or Materialize Missing Specialists**:',
-    '   - Prefer linked specialist Bots already configured on this host (`@frontend`, `@backend`, `@dba`, `@qaengineer`, `@codereviewe`, `@aiops`, `@product-manager`, `@security-engineer`, `@leader`) as well as active `@ag-*` Bots.',
+    '   - Prefer matching custom specialist Bots already configured on this host (non-destructively in read-only mode) as well as active `@ag-*` Bots.',
     '   - Whenever a selected specialist reports `botReady: false`, materialize it immediately via `agency_agents__provision_bot({ role: "<role-id>", grantProject: true })`.',
     '3. **Dispatch Scoped Tickets via Native `handoff_to_bot` & Synthesize**:',
     '   - Delegate specialist work via Kettu\'s native `handoff_to_bot` (`bot`, crisp `title` <= 80 chars, self-contained `text` with target project paths and acceptance criteria, and `contextSummary`). **Omit `mode`** on `handoff_to_bot` so each specialist Bot inherits its configured grants cleanly.',
@@ -170,6 +170,8 @@ export function createBotManager(deps) {
 
   /** @type {any[]} */
   let hostBots = []
+  /** @type {Array<{ bot: any, handle: string, tokens: string[], nameLower: string }>} */
+  let customHostBotEntries = []
   /** @type {Record<string, any>} */
   let botsByHandle = {}
   /** @type {Record<string, any>} */
@@ -227,14 +229,113 @@ export function createBotManager(deps) {
     const byHandle = {}
     /** @type {Record<string, any>} */
     const byId = {}
+    /** @type {Array<{ bot: any, handle: string, tokens: string[], nameLower: string }>} */
+    const customEntries = []
     for (const bot of hostBots) {
       if (!bot || typeof bot !== 'object') continue
       const h = cleanHandle(bot.handle)
       if (h) byHandle[h] = bot
       if (typeof bot.id === 'string' && bot.id) byId[bot.id] = bot
+      if (h && !h.startsWith('ag-')) {
+        const tokens = h.split(/[^a-z0-9]+/).filter(Boolean)
+        customEntries.push({
+          bot,
+          handle: h,
+          tokens,
+          nameLower: String(bot.name || '').toLowerCase(),
+        })
+      }
     }
     botsByHandle = byHandle
     botsById = byId
+    customHostBotEntries = customEntries
+  }
+
+  /** @type {Record<string, { handles: string[], tokens: string[], prefixes: string[], cjk: string[] }>} */
+  const DOMAIN_AFFINITY_RULES = {
+    frontend: {
+      handles: ['frontend', 'web', 'ui', 'ux'],
+      tokens: ['frontend', 'web', 'ui', 'ux', 'client'],
+      prefixes: ['front'],
+      cjk: ['前端', '界面'],
+    },
+    backend: {
+      handles: ['backend', 'api', 'server'],
+      tokens: ['backend', 'api', 'server', 'service'],
+      prefixes: ['back'],
+      cjk: ['后端', '服务端'],
+    },
+    database: {
+      handles: ['database', 'db', 'sql', 'postgres', 'mysql'],
+      tokens: ['database', 'db', 'sql', 'postgres', 'mysql', 'data'],
+      prefixes: ['db', 'database'],
+      cjk: ['数据库', '数据'],
+    },
+    testing: {
+      handles: ['testing', 'test', 'tester', 'qa', 'e2e'],
+      tokens: ['testing', 'test', 'tester', 'qa', 'e2e', 'quality'],
+      prefixes: ['qa', 'test'],
+      cjk: ['测试', '质量'],
+    },
+    'code-review': {
+      handles: ['code-review', 'codereview', 'code-reviewer', 'reviewer', 'review'],
+      tokens: ['review', 'reviewer', 'codereview'],
+      prefixes: ['codereview', 'review'],
+      cjk: ['审查', '评审'],
+    },
+    devops: {
+      handles: ['devops', 'ops', 'sre', 'infra', 'deploy'],
+      tokens: ['devops', 'ops', 'sre', 'infra', 'deploy', 'cloud'],
+      prefixes: ['devops', 'infra'],
+      cjk: ['运维', '部署'],
+    },
+    product: {
+      handles: ['product', 'pm', 'roadmap'],
+      tokens: ['product', 'pm', 'roadmap'],
+      prefixes: ['product'],
+      cjk: ['产品'],
+    },
+    security: {
+      handles: ['security', 'sec', 'secops', 'appsec'],
+      tokens: ['security', 'sec', 'secops', 'appsec', 'auditor'],
+      prefixes: ['sec'],
+      cjk: ['安全'],
+    },
+    architecture: {
+      handles: ['architecture', 'architect', 'orchestrator', 'lead'],
+      tokens: ['architecture', 'architect', 'orchestrator', 'lead'],
+      prefixes: ['arch', 'lead'],
+      cjk: ['架构', '总工', '主程'],
+    },
+  }
+
+  /**
+   * Matches an existing non-`ag-*` custom Bot configured on the user's host by role slug or universal domain category.
+   * @param {string | null | undefined} category
+   * @param {any} [role]
+   * @returns {any | null}
+   */
+  function findMatchingCustomHostBot(category, role) {
+    if (customHostBotEntries.length === 0) return null
+    if (role && typeof role === 'object') {
+      const slugA = cleanHandle(role.handle).replace(/^ag-/, '')
+      const slugB = cleanHandle(role.upstreamSlug || '')
+      if (slugA && botsByHandle[slugA] && !slugA.startsWith('ag-')) return botsByHandle[slugA]
+      if (slugB && botsByHandle[slugB] && !slugB.startsWith('ag-')) return botsByHandle[slugB]
+    }
+    const rule = category ? DOMAIN_AFFINITY_RULES[category] : null
+    if (!rule) return null
+
+    for (const h of rule.handles) {
+      if (botsByHandle[h] && !h.startsWith('ag-')) return botsByHandle[h]
+    }
+    for (const entry of customHostBotEntries) {
+      if (entry.tokens.some((t) => rule.tokens.includes(t))) return entry.bot
+      if (rule.prefixes.some((p) => entry.handle.startsWith(p))) return entry.bot
+      if (category === 'devops' && entry.handle.endsWith('ops')) return entry.bot
+      if (rule.cjk.some((kw) => entry.nameLower.includes(kw))) return entry.bot
+    }
+    return null
   }
 
   /**
@@ -372,7 +473,10 @@ export function createBotManager(deps) {
     const reuseExisting = settings?.reuseExistingHostBots !== false
 
     if (typeof roleOrId === 'string' && isDirectorRoleIdentifier(roleOrId)) {
-      const director = botsByHandle['ag-director'] || (reuseExisting ? botsByHandle['leader'] : null) || null
+      const director =
+        botsByHandle['ag-director'] ||
+        (reuseExisting ? findMatchingCustomHostBot('architecture', null) : null) ||
+        null
       if (director) {
         return {
           bot: director,
@@ -459,10 +563,9 @@ export function createBotManager(deps) {
       }
     }
 
-    // 3. Existing host Bot affinity (@frontend, @backend, @leader, @qaengineer, @codereviewe, @aiops, @product-manager, @security-engineer, @dba)
-    if (reuseExisting && typeof role.hostBotAffinity === 'string' && role.hostBotAffinity) {
-      const affinityHandle = cleanHandle(role.hostBotAffinity)
-      const affinityBot = botsByHandle[affinityHandle] || null
+    // 3. Universal domain affinity matching against custom non-ag-* Bots configured on this host
+    if (reuseExisting) {
+      const affinityBot = findMatchingCustomHostBot(role.hostBotAffinity || null, role)
       if (affinityBot) {
         return {
           bot: affinityBot,
@@ -508,7 +611,9 @@ export function createBotManager(deps) {
     const dedicatedDirectorBot = botsByHandle['ag-director'] || null
     const directorBot =
       dedicatedDirectorBot ||
-      (settings?.reuseExistingHostBots !== false ? botsByHandle['leader'] || null : null)
+      (settings?.reuseExistingHostBots !== false
+        ? findMatchingCustomHostBot('architecture', null)
+        : null)
 
     return {
       hostBots: [...hostBots],
@@ -1162,7 +1267,7 @@ export function createBotManager(deps) {
     let routeInfo = null
 
     if (!role && opts.role) {
-      // Allow direct dispatch to an existing host @handle (e.g. @frontend or @ag-director)
+      // Allow direct dispatch to an existing custom host @handle or @ag-director
       const direct = resolveBotForRole(opts.role, settings)
       if (direct.botReady && direct.bot) {
         const toolSession = typeof opts.toolSession === 'string' ? opts.toolSession : typeof opts.session === 'string' ? opts.session : null
@@ -1434,7 +1539,7 @@ export function createBotManager(deps) {
 
   /**
    * O(1) check whether a `bot_main` session belongs specifically to the dedicated `@ag-director`
-   * Bot (never matching pre-existing specialist Bots like `@leader`, and never loading ROLE_EXTRAS).
+   * Bot (never matching pre-existing custom specialist Bots, and never loading ROLE_EXTRAS).
    * @param {string | null | undefined} sessionId
    * @param {string | null | undefined} sessionTitle
    * @returns {boolean}
@@ -1689,7 +1794,7 @@ export function createBotManager(deps) {
   }
 
   /**
-   * Returns live `@ag-director` role metadata, dedicated `@ag-director` Bot status (never conflated with `@leader`),
+   * Returns live `@ag-director` role metadata, dedicated `@ag-director` Bot status (never conflated with custom host Bots),
    * and full `ROLE.md` instructions for `get_role` and `role-detail`.
    */
   function getDirectorRoleProfile() {

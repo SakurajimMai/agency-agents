@@ -2,7 +2,22 @@
 
 > [English](./CHANGELOG.md) · **简体中文**
 >
-> 本文件记录 Agency 专家团队插件（`agency-agents`）各版本的架构演进、路由调优与界面变更。遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/) 规范。返回项目总览请参阅 [`README.zh-CN.md`](./README.zh-CN.md)。
+> 本文件记录 Agency 专家团队插件（`agency-agents`）各版本的架构演进、路由调优与界面变更。遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/) 规范。完整架构总览请参阅 [`.github/README.zh-CN.md`](./.github/README.zh-CN.md)，插件页简明指南请参阅 [`README.zh-CN.md`](./README.zh-CN.md)。
+
+---
+
+## [0.1.4] - 2026-12-30
+
+### 新增（Added）
+- **Kettu Marketplace 市场清单与高清产品界面截图（`.kettu/listing.json` 与 `.kettu/screenshots/`）**：
+  - 新增 `.kettu/listing.json`，配置中英双语市场名称、单行简介、9 个分类检索标签、每语种 6 条真实单行任务示例提示词（`<= 120` 字符），以及 4 张 `1600×1000` 深色桌面 UI 实机截图（`01-command-center.png`、`02-statusbar-auto-routing.png`、`03-specialists-directory.png`、`04-team-dispatch.png`）。
+  - 在 `plugin.json` 的 `locales` 与 `extensions["sh.kettu"].locales`（`en` / `zh-CN`）中补充简明易懂的 `about` 插件介绍（`<= 1,000` 字符），直观说明自动匹配派发、本机管家 Bot 无损复用、`@ag-*` 按需创建与底部双按钮控制逻辑。
+  - 丰富已安装插件管理页顶部卡片（`src/views.mjs` 中的 `plugin-status`），同步展示实时状态（284 位专家、18 大部门、4 套团队包、当前路由模式与 `55%` 阈值、已关联 Bot 数与派发次数）及三步快速上手指南。
+
+### 变更（Changed）
+- **分离 Kettu 插件页简明用户说明（`README*.md`）与 GitHub 仓库完整工程首页（`.github/README*.md`）**：
+  - 将根目录 `README.zh-CN.md` 与 `README.md` 重构为零 HTML 标签、无底层打包术语的简明纯 Markdown 用户指南，适配 Kettu 客户端插件详情页纯文本渲染。
+  - 将包含 4 张实机界面预览画廊、架构图与完整工具/目录索引的仓库首页迁移至 `.github/README.md` 与 `.github/README.zh-CN.md`（由 GitHub 仓库主页自动优先渲染）。
 
 ---
 
@@ -11,8 +26,8 @@
 ### 新增（Added）
 - **完整版 `@ag-director` 外部渠道总调度官与跨项目编排能力**：
   - 创建 `@ag-director` 时（当 `defaultProjectGrantLevel !== "none"`），自动授予宿主机跨项目 `{ kind: "computer", hostId: null, level }` 访问权限，解决从飞书、Telegram、Webhook 或定时 Routine 等无单一项目窗口的外部渠道唤起时缺少项目目录授权的问题。
-  - 升级 `@ag-director` 角色指令（`buildDirectorRoleMarkdown` 与 `sh.kettu/roles/agency-director.md`），统一桌面端与外部渠道三步调度协议：在无 `[Agency Director Routing Intelligence]` 前置附件（如外部渠道入站消息）时，强制先调用 `agency_agents__route_task({ task, topK: 5 })` 分诊；优先复用宿主机已关联管家 Bot（`@frontend`、`@backend`、`@dba` 等）并按需调用 `agency_agents__provision_bot` 创建缺失专家；调用原生 `handoff_to_bot` 派单时省略 `mode` 参数以干净继承目标 Bot 权限配置，并在多角色场景下并行扇出工单与整合报告。
-  - 在 `botManager.getStateSnapshot()` 中新增独立的 `dedicatedDirectorBot` 状态追踪（与 `@leader` 亲和状态解耦），并支持 `agency_agents__get_role({ role: "ag-director", includePrompt })` 及 `role-detail` 视图直接读取 `@ag-director` 的实时 Bot 状态、近期工单与完整 `ROLE.md`。
+  - 升级 `@ag-director` 角色指令（`buildDirectorRoleMarkdown` 与 `sh.kettu/roles/agency-director.md`），统一桌面端与外部渠道三步调度协议：在无 `[Agency Director Routing Intelligence]` 前置附件（如外部渠道入站消息）时，强制先调用 `agency_agents__route_task({ task, topK: 5 })` 分诊；优先无损复用本机已有的管家 Bot 并按需调用 `agency_agents__provision_bot` 创建缺失专家；调用原生 `handoff_to_bot` 派单时省略 `mode` 参数以干净继承目标 Bot 权限配置，并在多角色场景下并行扇出工单与整合报告。
+  - 在 `botManager.getStateSnapshot()` 中新增独立的 `dedicatedDirectorBot` 状态追踪（与本机自定义架构类 Bot 亲和状态解耦），并支持 `agency_agents__get_role({ role: "ag-director", includePrompt })` 及 `role-detail` 视图直接读取 `@ag-director` 的实时 Bot 状态、近期工单与完整 `ROLE.md`。
 - **中英双语工程化文档体系与矢量架构图**：
   - 以英文作为默认主文档（[`README.md`](./README.md)、[`CHANGELOG.md`](./CHANGELOG.md)、[`docs/USAGE.md`](./docs/USAGE.md)、[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) 与英文矢量架构图 [`docs/assets/architecture.svg`](./docs/assets/architecture.svg)、[`docs/assets/routing-flow.svg`](./docs/assets/routing-flow.svg)），同时完整提供简体中文对应文档（[`README.zh-CN.md`](./README.zh-CN.md)、[`CHANGELOG.zh-CN.md`](./CHANGELOG.zh-CN.md)、[`docs/USAGE.zh-CN.md`](./docs/USAGE.zh-CN.md)、[`docs/ARCHITECTURE.zh-CN.md`](./docs/ARCHITECTURE.zh-CN.md) 与中文矢量架构图 [`docs/assets/architecture.zh-CN.svg`](./docs/assets/architecture.zh-CN.svg)、[`docs/assets/routing-flow.zh-CN.svg`](./docs/assets/routing-flow.zh-CN.svg)），并在顶部快捷导航栏提供一键中英切换。
   - 在 `plugin.json` 的 `extensions["sh.kettu"].tags` 中补充 `productivity`、`multi-agent`、`automation`、`team` 搜索分类标签（共 9 个标签）。

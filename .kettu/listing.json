@@ -1,0 +1,46 @@
+{
+  "language": "en",
+  "name": "Agency Agents",
+  "description": "284 specialist roles auto-routed to Kettu Bots.",
+  "tags": [
+    "bots",
+    "agency-agents",
+    "router",
+    "roles",
+    "dispatch",
+    "productivity",
+    "multi-agent",
+    "automation",
+    "team"
+  ],
+  "screenshots": [
+    ".kettu/screenshots/01-command-center.png",
+    ".kettu/screenshots/02-statusbar-auto-routing.png",
+    ".kettu/screenshots/03-specialists-directory.png",
+    ".kettu/screenshots/04-team-dispatch.png"
+  ],
+  "examples": {
+    "en": [
+      "Optimize rendering performance for this React + Tailwind data grid and audit WCAG keyboard focus.",
+      "Diagnose slow PostgreSQL order queries using EXPLAIN ANALYZE and design composite indexes.",
+      "/agency-team Build a SaaS billing module across React UI, Node API, PostgreSQL schema, and Playwright QA.",
+      "@ag-accessibility-auditor Run a WCAG 2.1 AA contrast, landmark, and screen-reader audit on our checkout page.",
+      "/agency-hire startup-mvp",
+      "/agency Audit this OAuth2 token refresh flow for privilege escalation, CSRF, and injection vulnerabilities."
+    ],
+    "zh-CN": [
+      "帮我优化这个 React + Tailwind 数据表格组件的渲染性能，并检查键盘无障碍焦点管理。",
+      "帮我排查 PostgreSQL 订单表慢查询，结合 EXPLAIN ANALYZE 设计复合索引方案。",
+      "/agency-team 开发全栈 SaaS 订阅计费模块，协同前端界面、后端接口、数据库表结构与自动化验收测试。",
+      "@ag-accessibility-auditor 对结算流程页面执行 WCAG 2.1 AA 对比度与读屏无障碍专项审计。",
+      "/agency-hire startup-mvp",
+      "/agency 审计这段 OAuth2 鉴权与刷新令牌代码，排查越权访问、CSRF 与注入漏洞。"
+    ]
+  },
+  "locales": {
+    "zh-CN": {
+      "name": "Agency 专家团队",
+      "description": "聚合 284 位专家角色，自动路由派发 Bot。"
+    }
+  }
+}

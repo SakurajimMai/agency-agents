@@ -2,7 +2,7 @@
 
 > [English](./USAGE.md) · **简体中文**
 >
-> 本文档提供 **Agency 专家团队（`agency-agents` v0.1.3）** 的分步操作指南、多会话混用策略、外部渠道总调度官配置与常见问题排查。架构总览与快速安装请参阅 [`README.zh-CN.md`](../README.zh-CN.md)，内部实现与打包规范请参阅 [`docs/ARCHITECTURE.zh-CN.md`](./ARCHITECTURE.zh-CN.md)，版本变更记录请参阅 [`CHANGELOG.zh-CN.md`](../CHANGELOG.zh-CN.md)。
+> 本文档提供 **Agency 专家团队（`agency-agents` v0.1.4）** 的分步操作指南、多会话混用策略、外部渠道总调度官配置与常见问题排查。架构总览与快速安装请参阅 [`.github/README.zh-CN.md`](../.github/README.zh-CN.md)（或客户端简明说明 [`README.zh-CN.md`](../README.zh-CN.md)），内部实现与打包规范请参阅 [`docs/ARCHITECTURE.zh-CN.md`](./ARCHITECTURE.zh-CN.md)，版本变更记录请参阅 [`CHANGELOG.zh-CN.md`](../CHANGELOG.zh-CN.md)。
 
 ---
 
@@ -28,7 +28,7 @@
    - **`专家目录 · 284 · N Bot`（`agency-status`）**：点击即可在右侧展开 18 大部门、284 位专家目录侧边面板（`catalog-pane`）。
    - **`专家路由 · ON`（`agency-route-toggle`）**：绿色 `ON` 表示当前会话已启用自动专家分诊（默认最低置信度阈值为 `55%`）。
 3. **同步本机已有领域专家 Bot（推荐）**：
-   若宿主机上已创建过 `@frontend`、`@backend`、`@dba`、`@qaengineer` 等管家 Bot，可打开左侧导航栏 **专家团队（Agency）** 主页并点击首屏主按钮 **同步宿主现有 Bot**（或按 `Cmd/Ctrl+K` 执行 `同步并关联本机已有专家 Bot`），立即刷新亲和映射计数。
+   若宿主机上已配置过自定义管家 Bot，可打开左侧导航栏 **专家团队（Agency）** 主页并点击首屏主按钮 **同步宿主现有 Bot**（或按 `Cmd/Ctrl+K` 执行 `同步并关联本机已有专家 Bot`），立即刷新亲和映射计数。
 
 ---
 
@@ -62,19 +62,19 @@
 
 1. **自定义绑定（`roleBindings`）**：优先使用通过绑定接口在本地存储中指定的目标 Bot。
 2. **专属 `@ag-<slug>` 专家 Bot**：若本机已创建该角色同名的 `@ag-*` Bot，直接复用。
-3. **宿主机已有管家 Bot 亲和映射（`hostBotAffinity`）**：自动将 37 个高频核心专家角色映射至本机已存在的 9 类管家句柄：
+3. **宿主机已有管家 Bot 亲和映射（`hostBotAffinity`）**：按 9 大通用领域类别将 37 个高频核心专家角色自动无损关联至你本机已有的同领域管家 Bot：
 
-| 宿主机已有 Bot 句柄 | 自动关联的 Agency 专家角色（`hostBotAffinity`） |
+| 通用亲和领域类别 | 自动关联的 Agency 专家角色（`hostBotAffinity`） |
 | --- | --- |
-| `@frontend` | `Frontend Developer`（前端开发工程师）、`UI Designer`（UI 设计师）、`UX Architect`（UX 架构师） |
-| `@backend` | `Backend Architect`（后端架构师）、`API Platform Engineer`（API 平台工程师）、`Senior Developer`（高级开发工程师） |
-| `@leader` | `Software Architect`（软件架构师）、`Agents Orchestrator`（多智能体编排专家）、`Multi-Agent Systems Architect`、`Master Plan Architect`、`Senior Project Manager`（高级项目经理） |
-| `@qaengineer` | `Test Automation Engineer`（自动化测试工程师）、`API Tester`（API 测试专家）、`Reality Checker`（上线质量把关官）、`Evidence Collector`（视觉 QA 取证专家）、`Performance Benchmarker`（性能压测专家）、`Test Results Analyzer` |
-| `@codereviewe` | `Code Reviewer`（代码审查官）、`UI Finish-Gate Reviewer`、`Minimal Change Engineer` |
-| `@aiops` | `DevOps Automator`（DevOps 自动化专家）、`Infrastructure Maintainer`、`Incident Response Commander`（线上事故应急指挥官）、`Platform Engineer` |
-| `@product-manager` | `Product Manager`（产品经理）、`Sprint Prioritizer`（迭代优先级规划师）、`Feedback Synthesizer`（用户反馈综合分析师） |
-| `@security-engineer` | `Application Security Engineer`、`Security Architect`、`Senior SecOps Engineer`、`AI-Generated Code Security Auditor`、`Penetration Tester`（渗透测试专家）、`Cloud Security Architect` |
-| `@dba` | `Database Optimizer`（数据库调优专家）、`Database Reliability Engineer`、`GaussDB Expert Engineer`（华为 GaussDB 专家）、`Data Engineer`（数据工程师） |
+| `frontend`（前端与交互） | `Frontend Developer`（前端开发工程师）、`UI Designer`（UI 设计师）、`UX Architect`（UX 架构师） |
+| `backend`（后端与服务） | `Backend Architect`（后端架构师）、`API Platform Engineer`（API 平台工程师）、`Senior Developer`（高级开发工程师） |
+| `architecture`（架构与编排） | `Software Architect`（软件架构师）、`Agents Orchestrator`（多智能体编排专家）、`Multi-Agent Systems Architect`、`Master Plan Architect`、`Senior Project Manager`（高级项目经理） |
+| `testing`（测试与质量） | `Test Automation Engineer`（自动化测试工程师）、`API Tester`（API 测试专家）、`Reality Checker`（上线质量把关官）、`Evidence Collector`（视觉 QA 取证专家）、`Performance Benchmarker`（性能压测专家）、`Test Results Analyzer` |
+| `code-review`（代码审查） | `Code Reviewer`（代码审查师）、`UI Finish-Gate Reviewer`、`Minimal Change Engineer` |
+| `devops`（运维与部署） | `DevOps Automator`（DevOps 自动化专家）、`Infrastructure Maintainer`、`Incident Response Commander`（线上事故应急指挥官）、`Platform Engineer` |
+| `product`（产品管理） | `Product Manager`（产品经理）、`Sprint Prioritizer`（迭代优先级规划师）、`Feedback Synthesizer`（用户反馈综合分析师） |
+| `security`（安全合规） | `Application Security Engineer`、`Security Architect`、`Senior SecOps Engineer`、`AI-Generated Code Security Auditor`、`Penetration Tester`（渗透测试专家）、`Cloud Security Architect` |
+| `database`（数据库与数据） | `Database Optimizer`（数据库调优专家）、`Database Reliability Engineer`、`GaussDB Expert Engineer`（华为 GaussDB 专家）、`Data Engineer`（数据工程师） |
 
 > **只读无损原则**：通过亲和映射复用非 `@ag-*` 前缀的用户既有 Bot 时，插件仅向其发送 `handoff_to_bot` 工单，从不调用 `update_bot` 改动其名称、模型、头像、权限或 `ROLE.md`。若希望所有角色均创建独立的 `@ag-*` Bot，可在插件设置中关闭 `reuseExistingHostBots`。
 

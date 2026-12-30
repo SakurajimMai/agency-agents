@@ -133,7 +133,7 @@ test('routeMessage accurately routes 30+ Chinese, English, and mixed specialist 
     {
       query: '排查 PostgreSQL 慢查询和索引',
       expected: ['ag-database-optimizer'],
-      hostBot: 'dba',
+      hostBot: 'database',
     },
     {
       query: '做一次 WCAG 2.1 AA 无障碍审计',
@@ -172,12 +172,12 @@ test('routeMessage accurately routes 30+ Chinese, English, and mixed specialist 
     {
       query: '优化这条 PostgreSQL 慢查询 SQL，看看 EXPLAIN ANALYZE 为什么没走索引',
       expected: ['ag-database-optimizer'],
-      hostBot: 'dba',
+      hostBot: 'database',
     },
     {
       query: '华为 GaussDB OLTP 分布式表设计和 Ustore 存储引擎调优',
       expected: ['ag-gaussdb-expert-engineer'],
-      hostBot: 'dba',
+      hostBot: 'database',
     },
     {
       query: '配置华为 VRP 与华三 Comware 防火墙策略，满足等保2.0边界安全与割接回滚',
@@ -186,37 +186,37 @@ test('routeMessage accurately routes 30+ Chinese, English, and mixed specialist 
     {
       query: '使用 Playwright 编写端到端自动化测试并消除 CI 里的 flaky tests',
       expected: ['ag-test-automation-engineer'],
-      hostBot: 'qaengineer',
+      hostBot: 'testing',
     },
     {
       query: '帮我对这组支付接口做 k6 并发压测和吞吐量性能基准测试',
       expected: ['ag-performance-benchmarker'],
-      hostBot: 'qaengineer',
+      hostBot: 'testing',
     },
     {
       query: '帮我做一次 Code Review，仔细查一下这个 PR 的逻辑 Bug 和可维护性问题',
       expected: ['ag-code-reviewer'],
-      hostBot: 'codereviewe',
+      hostBot: 'code-review',
     },
     {
       query: '审计一下我们用 Cursor Vibe Coding 生成的应用是否存在硬编码密钥和 RLS 越权漏洞',
       expected: ['ag-ai-code-sec-auditor'],
-      hostBot: 'security-engineer',
+      hostBot: 'security',
     },
     {
       query: '编写 GitHub Actions CI/CD 流水线，打包 Docker 镜像并自动化部署到 Kubernetes 集群',
       expected: ['ag-devops-automator'],
-      hostBot: 'aiops',
+      hostBot: 'devops',
     },
     {
       query: '线上生产服务突然 P0 故障宕机了，需要紧急应急指挥止血并写事故复盘报告',
       expected: ['ag-incident-response-commander'],
-      hostBot: 'aiops',
+      hostBot: 'devops',
     },
     {
       query: '帮我撰写新功能的 PRD 产品需求文档并规划下季度产品路线图',
       expected: ['ag-product-manager'],
-      hostBot: 'product-manager',
+      hostBot: 'product',
     },
     {
       query: '帮我整理这份会议录音转写稿，提取关键决议和带截止日期的待办行动项会议纪要',
@@ -278,7 +278,7 @@ test('routeMessage accurately routes 30+ Chinese, English, and mixed specialist 
     {
       query: 'Conduct an authorized web application penetration test and red team OWASP Top 10 exploit assessment',
       expected: ['ag-penetration-tester'],
-      hostBot: 'security-engineer',
+      hostBot: 'security',
     },
     {
       query: 'Develop a custom Model Context Protocol (MCP) server exposing JSON-RPC tools for AI agents',

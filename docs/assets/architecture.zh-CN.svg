@@ -33,7 +33,7 @@
   <text x="54" y="66" fill="#8c92a1" font-size="12.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">18 大部门 · 284 位专家角色 · 4 套 NEXUS 团队剧本 · QuickJS Wasm 纯离线沙箱（零 network 权限）</text>
 
   <rect x="1056" y="31" width="188" height="30" rx="8" fill="#1c1e27" stroke="#3b281c" stroke-width="1"/>
-  <text x="1150" y="50" text-anchor="middle" fill="#ffb37a" font-size="12.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">agency-agents · v0.1.3</text>
+  <text x="1150" y="50" text-anchor="middle" fill="#ffb37a" font-size="12.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">agency-agents · v0.1.4</text>
 
   <!-- Column 1: Entry Surfaces -->
   <rect x="36" y="92" width="356" height="476" rx="16" fill="#14161e" stroke="#252834" stroke-width="1.5"/>
@@ -111,8 +111,8 @@
   <text x="924" y="170" fill="#f3f4f6" font-size="13.5" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">优先复用宿主机已有管家 Bot（只读无损）</text>
   <text x="924" y="191" fill="#8c92a1" font-size="10.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">自动关联 37 个高频角色，保留用户原有模型、头像与提示词</text>
   <rect x="920" y="203" width="292" height="20" rx="6" fill="#14253a" stroke="#24415f"/>
-  <text x="1066" y="217" text-anchor="middle" fill="#7fb9f2" font-size="8.8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@frontend · @backend · @dba · @qaengineer · @aiops</text>
-  <text x="924" y="241" fill="#8c92a1" font-size="7.6" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">@codereviewe · @product-manager · @security-engineer · @leader</text>
+  <text x="1066" y="217" text-anchor="middle" fill="#7fb9f2" font-size="8.8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">frontend · backend · database · testing · security</text>
+  <text x="924" y="241" fill="#8c92a1" font-size="7.6" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">code-review · devops · product · architecture (只读无损)</text>
 
   <rect x="908" y="266" width="316" height="92" rx="12" fill="#171922" stroke="#2c2f3b"/>
   <text x="924" y="290" fill="#f3f4f6" font-size="13.5" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif">按需创建专属 @ag-&lt;slug&gt; 专家 Bot</text>

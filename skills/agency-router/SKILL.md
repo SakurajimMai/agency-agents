@@ -17,10 +17,10 @@ Follow this exact execution protocol whenever:
 ## 1. Dispatch Protocol by Routing State
 
 ### Case A — Target Bot Exists on This Host (`botReady: true`)
-When `[Agency Auto-Router]` (or `agency_agents__route_task`) reports an active Bot handle on this host — either an existing specialist Bot (`@frontend`, `@backend`, `@leader`, `@qaengineer`, `@codereviewe`, `@aiops`, `@product-manager`, `@security-engineer`, `@dba`) or an already-provisioned Agency Bot (`@ag-...`):
+When `[Agency Auto-Router]` (or `agency_agents__route_task`) reports an active Bot handle on this host — either a linked custom Bot already configured on this host or an already-provisioned Agency Bot (`@ag-...`):
 
 1. **Immediately call Kettu's built-in `handoff_to_bot` tool** from your current turn:
-   - `bot`: the matched `@handle` (for example `"@frontend"` or `"@ag-frontend-developer"`)
+   - `bot`: the matched `@handle` (for example `"@ag-frontend-developer"` or the user's linked custom Bot handle)
    - `title`: a concise job title (`<= 80` characters)
    - `text`: a clear, self-contained task specification preserving all user requirements, file paths, and acceptance criteria
    - `contextSummary`: relevant repository paths, constraints, and conversation context (`<= 4,000` characters)

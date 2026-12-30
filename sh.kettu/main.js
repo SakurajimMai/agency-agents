@@ -472,7 +472,7 @@ const ROLE_HEADS_JSON = `
     "division": "design",
     "divisionLabel": "Design",
     "divisionZh": "设计创意",
-    "hostBotAffinity": "codereviewe",
+    "hostBotAffinity": "code-review",
     "specialty": "Anti-generic UI finish gate",
     "upstreamSlug": "ui-finish-gate-reviewer",
     "fileSlug": "design-ui-finish-gate-reviewer"
@@ -641,7 +641,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "codereviewe",
+    "hostBotAffinity": "code-review",
     "specialty": "Constructive code review, security, maintainability",
     "upstreamSlug": "code-reviewer",
     "fileSlug": "engineering-code-reviewer"
@@ -667,7 +667,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "dba",
+    "hostBotAffinity": "database",
     "specialty": "Data pipelines, lakehouse architecture, ETL/ELT",
     "upstreamSlug": "data-engineer",
     "fileSlug": "engineering-data-engineer"
@@ -693,7 +693,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "dba",
+    "hostBotAffinity": "database",
     "specialty": "Schema design, query optimization, indexing strategies",
     "upstreamSlug": "database-optimizer",
     "fileSlug": "engineering-database-optimizer"
@@ -706,7 +706,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "dba",
+    "hostBotAffinity": "database",
     "specialty": "Database reliability (DBRE)",
     "upstreamSlug": "database-reliability-engineer",
     "fileSlug": "engineering-database-reliability-engineer"
@@ -745,7 +745,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "aiops",
+    "hostBotAffinity": "devops",
     "specialty": "CI/CD, infrastructure automation, cloud ops",
     "upstreamSlug": "devops-automator",
     "fileSlug": "engineering-devops-automator"
@@ -888,7 +888,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "dba",
+    "hostBotAffinity": "database",
     "specialty": "Huawei GaussDB OLTP",
     "upstreamSlug": "gaussdb-expert-engineer",
     "fileSlug": "engineering-gaussdb-expert"
@@ -927,7 +927,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "aiops",
+    "hostBotAffinity": "devops",
     "specialty": "Incident management, post-mortems, on-call",
     "upstreamSlug": "incident-response-commander",
     "fileSlug": "engineering-incident-response-commander"
@@ -1005,7 +1005,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "codereviewe",
+    "hostBotAffinity": "code-review",
     "specialty": "Minimum-viable diffs",
     "upstreamSlug": "minimal-change-engineer",
     "fileSlug": "engineering-minimal-change-engineer"
@@ -1044,7 +1044,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "leader",
+    "hostBotAffinity": "architecture",
     "specialty": "Multi-agent pipeline design & governance",
     "upstreamSlug": "multi-agent-systems-architect",
     "fileSlug": "engineering-multi-agent-systems-architect"
@@ -1109,7 +1109,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "aiops",
+    "hostBotAffinity": "devops",
     "specialty": "Internal developer platforms, golden paths, IDPs, self-serve infrastructure",
     "upstreamSlug": "platform-engineer",
     "fileSlug": "engineering-platform-engineer"
@@ -1252,7 +1252,7 @@ const ROLE_HEADS_JSON = `
     "division": "engineering",
     "divisionLabel": "Engineering",
     "divisionZh": "工程研发",
-    "hostBotAffinity": "leader",
+    "hostBotAffinity": "architecture",
     "specialty": "System design, DDD, architectural patterns, trade-off analysis",
     "upstreamSlug": "software-architect",
     "fileSlug": "engineering-software-architect"
@@ -2552,7 +2552,7 @@ const ROLE_HEADS_JSON = `
     "division": "product",
     "divisionLabel": "Product",
     "divisionZh": "产品管理",
-    "hostBotAffinity": "product-manager",
+    "hostBotAffinity": "product",
     "specialty": "User feedback analysis, insights extraction",
     "upstreamSlug": "feedback-synthesizer",
     "fileSlug": "product-feedback-synthesizer"
@@ -2565,7 +2565,7 @@ const ROLE_HEADS_JSON = `
     "division": "product",
     "divisionLabel": "Product",
     "divisionZh": "产品管理",
-    "hostBotAffinity": "product-manager",
+    "hostBotAffinity": "product",
     "specialty": "Full lifecycle product ownership",
     "upstreamSlug": "product-manager",
     "fileSlug": "product-manager"
@@ -2578,7 +2578,7 @@ const ROLE_HEADS_JSON = `
     "division": "product",
     "divisionLabel": "Product",
     "divisionZh": "产品管理",
-    "hostBotAffinity": "product-manager",
+    "hostBotAffinity": "product",
     "specialty": "Agile planning, feature prioritization",
     "upstreamSlug": "sprint-prioritizer",
     "fileSlug": "product-sprint-prioritizer"
@@ -2656,7 +2656,7 @@ const ROLE_HEADS_JSON = `
     "division": "project-management",
     "divisionLabel": "Project Management",
     "divisionZh": "项目管理",
-    "hostBotAffinity": "leader",
+    "hostBotAffinity": "architecture",
     "specialty": "Realistic scoping, task conversion",
     "upstreamSlug": "senior-project-manager",
     "fileSlug": "project-manager-senior"
@@ -2825,7 +2825,7 @@ const ROLE_HEADS_JSON = `
     "division": "security",
     "divisionLabel": "Security",
     "divisionZh": "安全合规",
-    "hostBotAffinity": "security-engineer",
+    "hostBotAffinity": "security",
     "specialty": "Security review of AI/vibe-coded apps",
     "upstreamSlug": "ai-generated-code-security-auditor",
     "fileSlug": "security-ai-generated-code-auditor"
@@ -2838,7 +2838,7 @@ const ROLE_HEADS_JSON = `
     "division": "security",
     "divisionLabel": "Security",
     "divisionZh": "安全合规",
-    "hostBotAffinity": "security-engineer",
+    "hostBotAffinity": "security",
     "specialty": "SDLC security, SAST/DAST, secure code review",
     "upstreamSlug": "application-security-engineer",
     "fileSlug": "security-appsec-engineer"
@@ -2864,7 +2864,7 @@ const ROLE_HEADS_JSON = `
     "division": "security",
     "divisionLabel": "Security",
     "divisionZh": "安全合规",
-    "hostBotAffinity": "security-engineer",
+    "hostBotAffinity": "security",
     "specialty": "Zero trust, cloud-native defense-in-depth",
     "upstreamSlug": "cloud-security-architect",
     "fileSlug": "security-cloud-security-architect"
@@ -2903,7 +2903,7 @@ const ROLE_HEADS_JSON = `
     "division": "security",
     "divisionLabel": "Security",
     "divisionZh": "安全合规",
-    "hostBotAffinity": "security-engineer",
+    "hostBotAffinity": "security",
     "specialty": "Authorized pentests, red team ops, exploitation",
     "upstreamSlug": "penetration-tester",
     "fileSlug": "security-penetration-tester"
@@ -2929,7 +2929,7 @@ const ROLE_HEADS_JSON = `
     "division": "security",
     "divisionLabel": "Security",
     "divisionZh": "安全合规",
-    "hostBotAffinity": "security-engineer",
+    "hostBotAffinity": "security",
     "specialty": "Threat modeling, secure-by-design, trust boundaries",
     "upstreamSlug": "security-architect",
     "fileSlug": "security-architect"
@@ -2942,7 +2942,7 @@ const ROLE_HEADS_JSON = `
     "division": "security",
     "divisionLabel": "Security",
     "divisionZh": "安全合规",
-    "hostBotAffinity": "security-engineer",
+    "hostBotAffinity": "security",
     "specialty": "Secrets scanning, secure-by-default submissions",
     "upstreamSlug": "senior-secops-engineer",
     "fileSlug": "security-senior-secops"
@@ -3085,7 +3085,7 @@ const ROLE_HEADS_JSON = `
     "division": "specialized",
     "divisionLabel": "Specialized",
     "divisionZh": "专项专家",
-    "hostBotAffinity": "leader",
+    "hostBotAffinity": "architecture",
     "specialty": "Multi-agent coordination, workflow management",
     "upstreamSlug": "agents-orchestrator",
     "fileSlug": "agents-orchestrator"
@@ -3553,7 +3553,7 @@ const ROLE_HEADS_JSON = `
     "division": "specialized",
     "divisionLabel": "Specialized",
     "divisionZh": "专项专家",
-    "hostBotAffinity": "leader",
+    "hostBotAffinity": "architecture",
     "specialty": "Architectural teaching, red-team plan critique",
     "upstreamSlug": "master-plan-architect",
     "fileSlug": "specialized-master-plan-architect"
@@ -3865,7 +3865,7 @@ const ROLE_HEADS_JSON = `
     "division": "support",
     "divisionLabel": "Support",
     "divisionZh": "运营支持",
-    "hostBotAffinity": "aiops",
+    "hostBotAffinity": "devops",
     "specialty": "System reliability, performance optimization",
     "upstreamSlug": "infrastructure-maintainer",
     "fileSlug": "support-infrastructure-maintainer"
@@ -3917,7 +3917,7 @@ const ROLE_HEADS_JSON = `
     "division": "testing",
     "divisionLabel": "Testing",
     "divisionZh": "测试质量",
-    "hostBotAffinity": "qaengineer",
+    "hostBotAffinity": "testing",
     "specialty": "API validation, integration testing",
     "upstreamSlug": "api-tester",
     "fileSlug": "testing-api-tester"
@@ -3930,7 +3930,7 @@ const ROLE_HEADS_JSON = `
     "division": "testing",
     "divisionLabel": "Testing",
     "divisionZh": "测试质量",
-    "hostBotAffinity": "qaengineer",
+    "hostBotAffinity": "testing",
     "specialty": "Screenshot-based QA, visual proof",
     "upstreamSlug": "evidence-collector",
     "fileSlug": "testing-evidence-collector"
@@ -3943,7 +3943,7 @@ const ROLE_HEADS_JSON = `
     "division": "testing",
     "divisionLabel": "Testing",
     "divisionZh": "测试质量",
-    "hostBotAffinity": "qaengineer",
+    "hostBotAffinity": "testing",
     "specialty": "Performance testing, optimization",
     "upstreamSlug": "performance-benchmarker",
     "fileSlug": "testing-performance-benchmarker"
@@ -3956,7 +3956,7 @@ const ROLE_HEADS_JSON = `
     "division": "testing",
     "divisionLabel": "Testing",
     "divisionZh": "测试质量",
-    "hostBotAffinity": "qaengineer",
+    "hostBotAffinity": "testing",
     "specialty": "Evidence-based certification, quality gates",
     "upstreamSlug": "reality-checker",
     "fileSlug": "testing-reality-checker"
@@ -3969,7 +3969,7 @@ const ROLE_HEADS_JSON = `
     "division": "testing",
     "divisionLabel": "Testing",
     "divisionZh": "测试质量",
-    "hostBotAffinity": "qaengineer",
+    "hostBotAffinity": "testing",
     "specialty": "Playwright/Cypress E2E, flake elimination, CI parallelization",
     "upstreamSlug": "test-automation-engineer",
     "fileSlug": "testing-test-automation-engineer"
@@ -3982,7 +3982,7 @@ const ROLE_HEADS_JSON = `
     "division": "testing",
     "divisionLabel": "Testing",
     "divisionZh": "测试质量",
-    "hostBotAffinity": "qaengineer",
+    "hostBotAffinity": "testing",
     "specialty": "Test evaluation, metrics analysis",
     "upstreamSlug": "test-results-analyzer",
     "fileSlug": "testing-test-results-analyzer"
@@ -83638,7 +83638,7 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       '   - Whenever no `[Agency Director Routing Intelligence]` attachment is present (such as incoming Feishu, Telegram, Webhook, or Routine messages), **always call `agency_agents__route_task({ task, topK: 5 })` first** to classify the request in Chinese or English across all 284 specialists and inspect live host Bot readiness.',
       '   - Distinguish between single-specialist execution (1 clear owner), multi-specialist squads (2–5 complementary divisions), and quick meta/advisory questions (which you may answer directly without unnecessary Bot handoffs).',
       '2. **Reuse Linked Host Bots or Materialize Missing Specialists**:',
-      '   - Prefer linked specialist Bots already configured on this host (`@frontend`, `@backend`, `@dba`, `@qaengineer`, `@codereviewe`, `@aiops`, `@product-manager`, `@security-engineer`, `@leader`) as well as active `@ag-*` Bots.',
+      '   - Prefer matching custom specialist Bots already configured on this host (non-destructively in read-only mode) as well as active `@ag-*` Bots.',
       '   - Whenever a selected specialist reports `botReady: false`, materialize it immediately via `agency_agents__provision_bot({ role: "<role-id>", grantProject: true })`.',
       '3. **Dispatch Scoped Tickets via Native `handoff_to_bot` & Synthesize**:',
       '   - Delegate specialist work via Kettu\'s native `handoff_to_bot` (`bot`, crisp `title` <= 80 chars, self-contained `text` with target project paths and acceptance criteria, and `contextSummary`). **Omit `mode`** on `handoff_to_bot` so each specialist Bot inherits its configured grants cleanly.',
@@ -83671,6 +83671,8 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
 
     /** @type {any[]} */
     let hostBots = []
+    /** @type {Array<{ bot: any, handle: string, tokens: string[], nameLower: string }>} */
+    let customHostBotEntries = []
     /** @type {Record<string, any>} */
     let botsByHandle = {}
     /** @type {Record<string, any>} */
@@ -83728,14 +83730,113 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       const byHandle = {}
       /** @type {Record<string, any>} */
       const byId = {}
+      /** @type {Array<{ bot: any, handle: string, tokens: string[], nameLower: string }>} */
+      const customEntries = []
       for (const bot of hostBots) {
         if (!bot || typeof bot !== 'object') continue
         const h = cleanHandle(bot.handle)
         if (h) byHandle[h] = bot
         if (typeof bot.id === 'string' && bot.id) byId[bot.id] = bot
+        if (h && !h.startsWith('ag-')) {
+          const tokens = h.split(/[^a-z0-9]+/).filter(Boolean)
+          customEntries.push({
+            bot,
+            handle: h,
+            tokens,
+            nameLower: String(bot.name || '').toLowerCase(),
+          })
+        }
       }
       botsByHandle = byHandle
       botsById = byId
+      customHostBotEntries = customEntries
+    }
+
+    /** @type {Record<string, { handles: string[], tokens: string[], prefixes: string[], cjk: string[] }>} */
+    const DOMAIN_AFFINITY_RULES = {
+      frontend: {
+        handles: ['frontend', 'web', 'ui', 'ux'],
+        tokens: ['frontend', 'web', 'ui', 'ux', 'client'],
+        prefixes: ['front'],
+        cjk: ['前端', '界面'],
+      },
+      backend: {
+        handles: ['backend', 'api', 'server'],
+        tokens: ['backend', 'api', 'server', 'service'],
+        prefixes: ['back'],
+        cjk: ['后端', '服务端'],
+      },
+      database: {
+        handles: ['database', 'db', 'sql', 'postgres', 'mysql'],
+        tokens: ['database', 'db', 'sql', 'postgres', 'mysql', 'data'],
+        prefixes: ['db', 'database'],
+        cjk: ['数据库', '数据'],
+      },
+      testing: {
+        handles: ['testing', 'test', 'tester', 'qa', 'e2e'],
+        tokens: ['testing', 'test', 'tester', 'qa', 'e2e', 'quality'],
+        prefixes: ['qa', 'test'],
+        cjk: ['测试', '质量'],
+      },
+      'code-review': {
+        handles: ['code-review', 'codereview', 'code-reviewer', 'reviewer', 'review'],
+        tokens: ['review', 'reviewer', 'codereview'],
+        prefixes: ['codereview', 'review'],
+        cjk: ['审查', '评审'],
+      },
+      devops: {
+        handles: ['devops', 'ops', 'sre', 'infra', 'deploy'],
+        tokens: ['devops', 'ops', 'sre', 'infra', 'deploy', 'cloud'],
+        prefixes: ['devops', 'infra'],
+        cjk: ['运维', '部署'],
+      },
+      product: {
+        handles: ['product', 'pm', 'roadmap'],
+        tokens: ['product', 'pm', 'roadmap'],
+        prefixes: ['product'],
+        cjk: ['产品'],
+      },
+      security: {
+        handles: ['security', 'sec', 'secops', 'appsec'],
+        tokens: ['security', 'sec', 'secops', 'appsec', 'auditor'],
+        prefixes: ['sec'],
+        cjk: ['安全'],
+      },
+      architecture: {
+        handles: ['architecture', 'architect', 'orchestrator', 'lead'],
+        tokens: ['architecture', 'architect', 'orchestrator', 'lead'],
+        prefixes: ['arch', 'lead'],
+        cjk: ['架构', '总工', '主程'],
+      },
+    }
+
+    /**
+     * Matches an existing non-`ag-*` custom Bot configured on the user's host by role slug or universal domain category.
+     * @param {string | null | undefined} category
+     * @param {any} [role]
+     * @returns {any | null}
+     */
+    function findMatchingCustomHostBot(category, role) {
+      if (customHostBotEntries.length === 0) return null
+      if (role && typeof role === 'object') {
+        const slugA = cleanHandle(role.handle).replace(/^ag-/, '')
+        const slugB = cleanHandle(role.upstreamSlug || '')
+        if (slugA && botsByHandle[slugA] && !slugA.startsWith('ag-')) return botsByHandle[slugA]
+        if (slugB && botsByHandle[slugB] && !slugB.startsWith('ag-')) return botsByHandle[slugB]
+      }
+      const rule = category ? DOMAIN_AFFINITY_RULES[category] : null
+      if (!rule) return null
+
+      for (const h of rule.handles) {
+        if (botsByHandle[h] && !h.startsWith('ag-')) return botsByHandle[h]
+      }
+      for (const entry of customHostBotEntries) {
+        if (entry.tokens.some((t) => rule.tokens.includes(t))) return entry.bot
+        if (rule.prefixes.some((p) => entry.handle.startsWith(p))) return entry.bot
+        if (category === 'devops' && entry.handle.endsWith('ops')) return entry.bot
+        if (rule.cjk.some((kw) => entry.nameLower.includes(kw))) return entry.bot
+      }
+      return null
     }
 
     /**
@@ -83873,7 +83974,10 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       const reuseExisting = settings?.reuseExistingHostBots !== false
 
       if (typeof roleOrId === 'string' && isDirectorRoleIdentifier(roleOrId)) {
-        const director = botsByHandle['ag-director'] || (reuseExisting ? botsByHandle['leader'] : null) || null
+        const director =
+          botsByHandle['ag-director'] ||
+          (reuseExisting ? findMatchingCustomHostBot('architecture', null) : null) ||
+          null
         if (director) {
           return {
             bot: director,
@@ -83960,10 +84064,9 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
         }
       }
 
-      // 3. Existing host Bot affinity (@frontend, @backend, @leader, @qaengineer, @codereviewe, @aiops, @product-manager, @security-engineer, @dba)
-      if (reuseExisting && typeof role.hostBotAffinity === 'string' && role.hostBotAffinity) {
-        const affinityHandle = cleanHandle(role.hostBotAffinity)
-        const affinityBot = botsByHandle[affinityHandle] || null
+      // 3. Universal domain affinity matching against custom non-ag-* Bots configured on this host
+      if (reuseExisting) {
+        const affinityBot = findMatchingCustomHostBot(role.hostBotAffinity || null, role)
         if (affinityBot) {
           return {
             bot: affinityBot,
@@ -84009,7 +84112,9 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       const dedicatedDirectorBot = botsByHandle['ag-director'] || null
       const directorBot =
         dedicatedDirectorBot ||
-        (settings?.reuseExistingHostBots !== false ? botsByHandle['leader'] || null : null)
+        (settings?.reuseExistingHostBots !== false
+          ? findMatchingCustomHostBot('architecture', null)
+          : null)
 
       return {
         hostBots: [...hostBots],
@@ -84663,7 +84768,7 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       let routeInfo = null
 
       if (!role && opts.role) {
-        // Allow direct dispatch to an existing host @handle (e.g. @frontend or @ag-director)
+        // Allow direct dispatch to an existing custom host @handle or @ag-director
         const direct = resolveBotForRole(opts.role, settings)
         if (direct.botReady && direct.bot) {
           const toolSession = typeof opts.toolSession === 'string' ? opts.toolSession : typeof opts.session === 'string' ? opts.session : null
@@ -84935,7 +85040,7 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
 
     /**
      * O(1) check whether a `bot_main` session belongs specifically to the dedicated `@ag-director`
-     * Bot (never matching pre-existing specialist Bots like `@leader`, and never loading ROLE_EXTRAS).
+     * Bot (never matching pre-existing custom specialist Bots, and never loading ROLE_EXTRAS).
      * @param {string | null | undefined} sessionId
      * @param {string | null | undefined} sessionTitle
      * @returns {boolean}
@@ -85190,7 +85295,7 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
     }
 
     /**
-     * Returns live `@ag-director` role metadata, dedicated `@ag-director` Bot status (never conflated with `@leader`),
+     * Returns live `@ag-director` role metadata, dedicated `@ag-director` Bot status (never conflated with custom host Bots),
      * and full `ROLE.md` instructions for `get_role` and `role-detail`.
      */
     function getDirectorRoleProfile() {
@@ -85626,7 +85731,8 @@ const __viewsMod = // --- Module: src/views.mjs ---
         : null
     const botReady = Boolean(raw?.botReady ?? raw?.provisioned ?? raw?.bot?.id)
     const targetHandle = formatAtHandle(raw?.handle || raw?.bot?.handle || role?.handle || 'ag-unknown')
-    const affinityRaw = role?.hostBotAffinity ? formatAtHandle(role.hostBotAffinity) : null
+    const affinityCategory =
+      typeof role?.hostBotAffinity === 'string' && role.hostBotAffinity ? role.hostBotAffinity : null
     return {
       botReady,
       handle: targetHandle,
@@ -85634,7 +85740,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
       botId: raw?.botId || raw?.bot?.id || null,
       source: String(raw?.source || (botReady ? 'agency' : 'unprovisioned')),
       isExistingHostBot: Boolean(raw?.isExistingHostBot),
-      affinityHandle: affinityRaw,
+      affinityCategory,
       bot: raw?.bot || null,
     }
   }
@@ -86182,8 +86288,8 @@ const __viewsMod = // --- Module: src/views.mjs ---
           type: 'text',
           label: zh ? '手动指定角色 ID 或 @handle（可选）' : 'Role ID or @handle Override (Optional)',
           description: zh
-            ? '填写后将优先于「目标专家角色」选择框（可输入任意 284 位专家的 @ag-* 标识或宿主现有 @frontend、@backend 等）。'
-            : "When filled, overrides the 'Target Specialist Role' field (enter any of the 284 @ag-* handles or an existing host Bot such as @frontend).",
+            ? '填写后将优先于「目标专家角色」选择框（可输入任意 284 位专家的 @ag-* 标识或本机已有管家 Bot 的 @handle）。'
+            : "When filled, overrides the 'Target Specialist Role' field (enter any of the 284 @ag-* handles or a custom Bot @handle on this host).",
           value: '',
           maxLength: 120,
           placeholder: '@ag-frontend-developer',
@@ -86419,15 +86525,15 @@ const __viewsMod = // --- Module: src/views.mjs ---
         const botNote = resolved.botReady
           ? resolved.isExistingHostBot
             ? zh
-              ? `复用宿主专家 Bot（角色 @${role.handle}）`
-              : `Reuses host Bot (role @${role.handle})`
+              ? `无损复用本机管家 Bot（角色 @${role.handle}）`
+              : `Reuses custom host Bot (role @${role.handle})`
             : zh
               ? '专属 Agency Bot 已就绪'
               : 'Provisioned Agency Bot'
-          : resolved.affinityHandle
+          : settings.reuseExistingHostBots !== false && resolved.affinityCategory
             ? zh
-              ? `可关联宿主 ${resolved.affinityHandle} 或首次派发时创建`
-              : `Links ${resolved.affinityHandle} if present, else created on demand`
+              ? '优先复用本机同领域管家 Bot，缺失按需创建'
+              : 'Reuses matching custom host Bot if present, else created on demand'
             : zh
               ? '首次派发任务时按需创建'
               : 'Created automatically on first dispatch'
@@ -86664,8 +86770,8 @@ const __viewsMod = // --- Module: src/views.mjs ---
           icon: 'rocket',
           text: zh ? '快捷部署与 NEXUS 实战团队包' : 'Quick Setup & NEXUS Team Packs',
           description: zh
-            ? '一键扫描并关联宿主机现有专家 Bot（@frontend、@backend、@dba 等），或按业务场景批量部署 NEXUS 核心专家团队包。'
-            : 'One-click scan and link existing host specialist Bots (@frontend, @backend, @dba, etc.) or materialize core NEXUS specialist squads.',
+            ? '一键扫描并关联本机已有的管家 Bot，或按业务场景批量部署 NEXUS 核心专家团队包。'
+            : 'One-click scan and link matching custom Bots on this host, or materialize core NEXUS specialist squads.',
         },
         {
           id: 'hub-setup-buttons',
@@ -86675,8 +86781,8 @@ const __viewsMod = // --- Module: src/views.mjs ---
               id: 'sync-host-bots',
               label: zh ? '同步宿主现有 Bot' : 'Sync Existing Host Bots',
               description: zh
-                ? '扫描宿主现有专家 Bot（如 @frontend、@backend、@dba）并自动建立角色关联'
-                : 'Scan existing host Bots (e.g. @frontend, @backend, @dba) and refresh role links',
+                ? '扫描本机已有的同领域管家 Bot 并自动建立角色关联（只读无损复用）'
+                : 'Scan custom Bots configured on this host and refresh non-destructive role links',
               icon: 'reload',
               primary: true,
             },
@@ -87193,11 +87299,11 @@ const __viewsMod = // --- Module: src/views.mjs ---
             ),
           },
           { label: zh ? '当前 Bot 状态' : 'Kettu Bot Status', value: fieldVal(botStatusText) },
-          ...(role.hostBotAffinity
+          ...(resolved.botReady && resolved.isExistingHostBot
             ? [
                 {
-                  label: zh ? '宿主亲和 Bot' : 'Host Bot Affinity',
-                  value: fieldVal(formatAtHandle(role.hostBotAffinity)),
+                  label: zh ? '已关联管家 Bot' : 'Linked Custom Bot',
+                  value: fieldVal(resolved.targetHandle),
                   mono: true,
                 },
               ]
@@ -87374,14 +87480,23 @@ const __viewsMod = // --- Module: src/views.mjs ---
       const settings = getSettings() || {}
       const snap = botManager.getStateSnapshot()
       const modeLabel = formatRouteModeLabel(settings.autoRouteMode, zh)
+      const minConf = settings.minConfidence ?? 55
 
-      const text = clipText(
-        zh
-          ? `已加载 18 大部门 · 284 位中英双语专家角色 · 4 套 NEXUS 团队包。\n当前自动路由：${modeLabel}｜已关联宿主活跃 Bot：${snap.linkedHostBotsCount || 0} 个｜累计派发：${snap.dispatchedCount || 0} 次。`
-          : `284 bilingual specialist roles across 18 divisions & 4 NEXUS playbooks loaded.\nRouting: ${modeLabel} | Linked Host Bots: ${snap.linkedHostBotsCount || 0} | Dispatched Jobs: ${snap.dispatchedCount || 0}.`,
-        490,
-        false,
-      )
+      const rawText = zh
+        ? [
+            `已就绪 18 大部门 · 284 位专家 · 4 套团队包（当前模式：${modeLabel} · 阈值 ${minConf}%｜已关联现有 Bot：${snap.linkedHostBotsCount || 0} 个｜已派发：${snap.dispatchedCount || 0} 次）。`,
+            '快速上手：① 会话底部「专家路由 ON/OFF」一键控制当前对话自动派发（优先无损复用你本机已有的管家 Bot，缺失按需创建 @ag-*）；' +
+              '② 点击底部「专家目录」或左侧「专家团队」浏览 284 位专家；③ 输入 /agency、/agency-team 或 @ag-* 随时手动指派。',
+          ].join('\n')
+        : [
+            `284 specialists · 18 divisions · 4 NEXUS packs (Mode: ${modeLabel} · ${minConf}% | Linked Bots: ${snap.linkedHostBotsCount || 0} | Dispatched: ${snap.dispatchedCount || 0}).`,
+            "Quick Guide: (1) Click 'Agency Router · ON/OFF' in the session statusbar to toggle auto-dispatch for that chat " +
+              '(non-destructively reuses matching custom Bots on your host or creates @ag-* on demand); ' +
+              "(2) Click 'Specialists' in the statusbar or 'Agency' in the sidebar to browse 284 roles; " +
+              '(3) Type /agency, /agency-team, or @ag-* anytime.',
+          ].join('\n')
+
+      const text = clipText(rawText, 480, false)
 
       return {
         text,

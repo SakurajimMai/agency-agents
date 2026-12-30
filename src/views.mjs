@@ -377,7 +377,8 @@ function resolveRoleBotStatus(botManager, role, settings) {
       : null
   const botReady = Boolean(raw?.botReady ?? raw?.provisioned ?? raw?.bot?.id)
   const targetHandle = formatAtHandle(raw?.handle || raw?.bot?.handle || role?.handle || 'ag-unknown')
-  const affinityRaw = role?.hostBotAffinity ? formatAtHandle(role.hostBotAffinity) : null
+  const affinityCategory =
+    typeof role?.hostBotAffinity === 'string' && role.hostBotAffinity ? role.hostBotAffinity : null
   return {
     botReady,
     handle: targetHandle,
@@ -385,7 +386,7 @@ function resolveRoleBotStatus(botManager, role, settings) {
     botId: raw?.botId || raw?.bot?.id || null,
     source: String(raw?.source || (botReady ? 'agency' : 'unprovisioned')),
     isExistingHostBot: Boolean(raw?.isExistingHostBot),
-    affinityHandle: affinityRaw,
+    affinityCategory,
     bot: raw?.bot || null,
   }
 }
@@ -933,8 +934,8 @@ export function createViewsController(deps) {
         type: 'text',
         label: zh ? '手动指定角色 ID 或 @handle（可选）' : 'Role ID or @handle Override (Optional)',
         description: zh
-          ? '填写后将优先于「目标专家角色」选择框（可输入任意 284 位专家的 @ag-* 标识或宿主现有 @frontend、@backend 等）。'
-          : "When filled, overrides the 'Target Specialist Role' field (enter any of the 284 @ag-* handles or an existing host Bot such as @frontend).",
+          ? '填写后将优先于「目标专家角色」选择框（可输入任意 284 位专家的 @ag-* 标识或本机已有管家 Bot 的 @handle）。'
+          : "When filled, overrides the 'Target Specialist Role' field (enter any of the 284 @ag-* handles or a custom Bot @handle on this host).",
         value: '',
         maxLength: 120,
         placeholder: '@ag-frontend-developer',
@@ -1168,15 +1169,15 @@ export function createViewsController(deps) {
       const botNote = resolved.botReady
         ? resolved.isExistingHostBot
           ? zh
-            ? `复用宿主专家 Bot（角色 @${role.handle}）`
-            : `Reuses host Bot (role @${role.handle})`
+            ? `无损复用本机管家 Bot（角色 @${role.handle}）`
+            : `Reuses custom host Bot (role @${role.handle})`
           : zh
             ? '专属 Agency Bot 已就绪'
             : 'Provisioned Agency Bot'
-        : resolved.affinityHandle
+        : settings.reuseExistingHostBots !== false && resolved.affinityCategory
           ? zh
-            ? `可关联宿主 ${resolved.affinityHandle} 或首次派发时创建`
-            : `Links ${resolved.affinityHandle} if present, else created on demand`
+            ? '优先复用本机同领域管家 Bot，缺失按需创建'
+            : 'Reuses matching custom host Bot if present, else created on demand'
           : zh
             ? '首次派发任务时按需创建'
             : 'Created automatically on first dispatch'
@@ -1412,8 +1413,8 @@ export function createViewsController(deps) {
         icon: 'rocket',
         text: zh ? '快捷部署与 NEXUS 实战团队包' : 'Quick Setup & NEXUS Team Packs',
         description: zh
-          ? '一键扫描并关联宿主机现有专家 Bot（@frontend、@backend、@dba 等），或按业务场景批量部署 NEXUS 核心专家团队包。'
-          : 'One-click scan and link existing host specialist Bots (@frontend, @backend, @dba, etc.) or materialize core NEXUS specialist squads.',
+          ? '一键扫描并关联本机已有的管家 Bot，或按业务场景批量部署 NEXUS 核心专家团队包。'
+          : 'One-click scan and link matching custom Bots on this host, or materialize core NEXUS specialist squads.',
       },
       {
         id: 'hub-setup-buttons',
@@ -1423,8 +1424,8 @@ export function createViewsController(deps) {
             id: 'sync-host-bots',
             label: zh ? '同步宿主现有 Bot' : 'Sync Existing Host Bots',
             description: zh
-              ? '扫描宿主现有专家 Bot（如 @frontend、@backend、@dba）并自动建立角色关联'
-              : 'Scan existing host Bots (e.g. @frontend, @backend, @dba) and refresh role links',
+              ? '扫描本机已有的同领域管家 Bot 并自动建立角色关联（只读无损复用）'
+              : 'Scan custom Bots configured on this host and refresh non-destructive role links',
             icon: 'reload',
             primary: true,
           },
@@ -1938,11 +1939,11 @@ export function createViewsController(deps) {
           ),
         },
         { label: zh ? '当前 Bot 状态' : 'Kettu Bot Status', value: fieldVal(botStatusText) },
-        ...(role.hostBotAffinity
+        ...(resolved.botReady && resolved.isExistingHostBot
           ? [
               {
-                label: zh ? '宿主亲和 Bot' : 'Host Bot Affinity',
-                value: fieldVal(formatAtHandle(role.hostBotAffinity)),
+                label: zh ? '已关联管家 Bot' : 'Linked Custom Bot',
+                value: fieldVal(resolved.targetHandle),
                 mono: true,
               },
             ]
@@ -2119,14 +2120,23 @@ export function createViewsController(deps) {
     const settings = getSettings() || {}
     const snap = botManager.getStateSnapshot()
     const modeLabel = formatRouteModeLabel(settings.autoRouteMode, zh)
+    const minConf = settings.minConfidence ?? 55
 
-    const text = clipText(
-      zh
-        ? `已加载 18 大部门 · 284 位中英双语专家角色 · 4 套 NEXUS 团队包。\n当前自动路由：${modeLabel}｜已关联宿主活跃 Bot：${snap.linkedHostBotsCount || 0} 个｜累计派发：${snap.dispatchedCount || 0} 次。`
-        : `284 bilingual specialist roles across 18 divisions & 4 NEXUS playbooks loaded.\nRouting: ${modeLabel} | Linked Host Bots: ${snap.linkedHostBotsCount || 0} | Dispatched Jobs: ${snap.dispatchedCount || 0}.`,
-      490,
-      false,
-    )
+    const rawText = zh
+      ? [
+          `已就绪 18 大部门 · 284 位专家 · 4 套团队包（当前模式：${modeLabel} · 阈值 ${minConf}%｜已关联现有 Bot：${snap.linkedHostBotsCount || 0} 个｜已派发：${snap.dispatchedCount || 0} 次）。`,
+          '快速上手：① 会话底部「专家路由 ON/OFF」一键控制当前对话自动派发（优先无损复用你本机已有的管家 Bot，缺失按需创建 @ag-*）；' +
+            '② 点击底部「专家目录」或左侧「专家团队」浏览 284 位专家；③ 输入 /agency、/agency-team 或 @ag-* 随时手动指派。',
+        ].join('\n')
+      : [
+          `284 specialists · 18 divisions · 4 NEXUS packs (Mode: ${modeLabel} · ${minConf}% | Linked Bots: ${snap.linkedHostBotsCount || 0} | Dispatched: ${snap.dispatchedCount || 0}).`,
+          "Quick Guide: (1) Click 'Agency Router · ON/OFF' in the session statusbar to toggle auto-dispatch for that chat " +
+            '(non-destructively reuses matching custom Bots on your host or creates @ag-* on demand); ' +
+            "(2) Click 'Specialists' in the statusbar or 'Agency' in the sidebar to browse 284 roles; " +
+            '(3) Type /agency, /agency-team, or @ag-* anytime.',
+        ].join('\n')
+
+    const text = clipText(rawText, 480, false)
 
     return {
       text,

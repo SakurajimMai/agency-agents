@@ -2,7 +2,7 @@
 
 > **English** · [简体中文](./USAGE.zh-CN.md)
 >
-> Step-by-step usage guide, multi-session workflow patterns, external-channel `@ag-director` setup, and troubleshooting for **Agency Agents (`agency-agents` v0.1.3)**. For architecture overview and installation, see [`README.md`](../README.md); for internal design and build rules, see [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md); for release history, see [`CHANGELOG.md`](../CHANGELOG.md).
+> Step-by-step usage guide, multi-session workflow patterns, external-channel `@ag-director` setup, and troubleshooting for **Agency Agents (`agency-agents` v0.1.4)**. For architecture overview and installation, see [`.github/README.md`](../.github/README.md) (or the concise in-app guide [`README.md`](../README.md)); for internal design and build rules, see [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md); for release history, see [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
 
@@ -28,7 +28,7 @@
    - **`Specialists · 284 · N Bots` (`agency-status`)**: Click to open the 18-division, 284-specialist directory side panel (`catalog-pane`).
    - **`Agency Router · ON` (`agency-route-toggle`)**: Green `ON` indicates automatic specialist triage is active for the current session (default minimum confidence `55%`).
 3. **Sync Existing Host Steward Bots (Recommended)**:
-   If your host already has Bots such as `@frontend`, `@backend`, `@dba`, or `@qaengineer`, open **Agency** in the left sidebar and click the primary **Sync Existing Host Bots** button (or press `Cmd/Ctrl+K` and run `Sync Existing Host Bots`) to refresh affinity link counts immediately.
+   If your host already has custom domain Bots configured, open **Agency** in the left sidebar and click the primary **Sync Existing Host Bots** button (or press `Cmd/Ctrl+K` and run `Sync Existing Host Bots`) to refresh affinity link counts immediately.
 
 ---
 
@@ -62,19 +62,19 @@ When `reuseExistingHostBots` is `true` (default), target Bots are resolved in th
 
 1. **Custom User Binding (`roleBindings`)**: User-pinned role-to-Bot bindings stored in plugin storage take top priority.
 2. **Dedicated `@ag-<slug>` Bot**: If an `@ag-*` Bot with that exact role handle already exists on the host, it is reused directly.
-3. **Host Steward Bot Affinity (`hostBotAffinity`)**: Maps 37 high-frequency specialist roles to 9 standard host Bot handles when present:
+3. **Host Steward Bot Affinity (`hostBotAffinity`)**: Dynamically matches 37 high-frequency specialist roles across 9 universal domain categories against custom non-`@ag-*` Bots already configured on your host:
 
-| Existing Host Bot Handle | Automatically Linked Agency Specialist Roles (`hostBotAffinity`) |
+| Domain Affinity Category | Automatically Linked Agency Specialist Roles (`hostBotAffinity`) |
 | --- | --- |
-| `@frontend` | `Frontend Developer`, `UI Designer`, `UX Architect` |
-| `@backend` | `Backend Architect`, `API Platform Engineer`, `Senior Developer` |
-| `@leader` | `Software Architect`, `Agents Orchestrator`, `Multi-Agent Systems Architect`, `Master Plan Architect`, `Senior Project Manager` |
-| `@qaengineer` | `Test Automation Engineer`, `API Tester`, `Reality Checker`, `Evidence Collector`, `Performance Benchmarker`, `Test Results Analyzer` |
-| `@codereviewe` | `Code Reviewer`, `UI Finish-Gate Reviewer`, `Minimal Change Engineer` |
-| `@aiops` | `DevOps Automator`, `Infrastructure Maintainer`, `Incident Response Commander`, `Platform Engineer` |
-| `@product-manager` | `Product Manager`, `Sprint Prioritizer`, `Feedback Synthesizer` |
-| `@security-engineer` | `Application Security Engineer`, `Security Architect`, `Senior SecOps Engineer`, `AI-Generated Code Security Auditor`, `Penetration Tester`, `Cloud Security Architect` |
-| `@dba` | `Database Optimizer`, `Database Reliability Engineer`, `GaussDB Expert Engineer`, `Data Engineer` |
+| `frontend` | `Frontend Developer`, `UI Designer`, `UX Architect` |
+| `backend` | `Backend Architect`, `API Platform Engineer`, `Senior Developer` |
+| `architecture` | `Software Architect`, `Agents Orchestrator`, `Multi-Agent Systems Architect`, `Master Plan Architect`, `Senior Project Manager` |
+| `testing` | `Test Automation Engineer`, `API Tester`, `Reality Checker`, `Evidence Collector`, `Performance Benchmarker`, `Test Results Analyzer` |
+| `code-review` | `Code Reviewer`, `UI Finish-Gate Reviewer`, `Minimal Change Engineer` |
+| `devops` | `DevOps Automator`, `Infrastructure Maintainer`, `Incident Response Commander`, `Platform Engineer` |
+| `product` | `Product Manager`, `Sprint Prioritizer`, `Feedback Synthesizer` |
+| `security` | `Application Security Engineer`, `Security Architect`, `Senior SecOps Engineer`, `AI-Generated Code Security Auditor`, `Penetration Tester`, `Cloud Security Architect` |
+| `database` | `Database Optimizer`, `Database Reliability Engineer`, `GaussDB Expert Engineer`, `Data Engineer` |
 
 > **Read-Only Preservation Rule**: When routing through affinity to a non-`@ag-*` user Bot, the plugin only dispatches `handoff_to_bot` work items and never calls `update_bot` to alter its name, underlying agent, avatar, grants, or `ROLE.md`. Disable `reuseExistingHostBots` in settings if you prefer every role to provision its own `@ag-*` Bot.
 
@@ -131,7 +131,7 @@ You can toggle automatic routing for the active session from three entry points:
 2. **Message or Text Selection `Dispatch to Agency Bot` (`dispatch-message`)**:
    Highlight a plan snippet in an assistant response or click `Dispatch to Agency Bot` on any message action bar to convert that excerpt directly into an isolated specialist Bot job.
 3. **Composer `@` Role Menu (`mentions: ["role"]`)**:
-   Type `@ag-` or `@` followed by English or Chinese domain terms (`@frontend`, `@security`, `@godot`, `@小红书`) and pick a specialist to attach its `ROLE.md` specification and target Bot status to that turn.
+   Type `@ag-` or `@` followed by English or Chinese domain terms (`@ag-frontend-developer`, `@security`, `@godot`, `@小红书`) and pick a specialist to attach its `ROLE.md` specification and target Bot status to that turn.
 4. **Optional Advanced Feature: External-Channel Switchboard Bot (`@ag-director`)**:
    - **When You Do Not Need It**: Everyday desktop chats in Kettu already triage and hand off tasks via the bottom `Agency Router · ON/OFF` pill without `@ag-director`.
    - **When to Use It**: Inbound messages from **Feishu, Telegram, Webhooks, or scheduled Routines** connect directly to a bound Bot rather than passing through a desktop user chat's `session.beforeSend` hook. Expand **Optional: External Channel Switchboard Bot (`@ag-director`)** in the **Agency (`hub`)** page (or run `/agency-hire ag-director`) to create a single unified entry Bot for those external channels.
