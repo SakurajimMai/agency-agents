@@ -24,3 +24,17 @@ Use only calls, events and manifest fields that are there. Do not guess names.
 3. In Kettu, load the folder once with `install_extension` (`kind: plugin`, `source`: this folder), then use `reload_plugin` after each change. When the change adds or edits a skill, command, role or workflow, or asks for more, the user agrees first: call `install_extension` again.
 4. `check_plugin` gives the plugin's state and log, and with `view` or `action` what that answers. Fix what it reports and go on until each view and action does what it should.
 5. To publish, when the user asks: raise `version`, then `marketplace_check` and `marketplace_publish` with this folder.
+
+## Repository Build & Shipped Surface (`agency-agents`)
+
+- **Do NOT run bare `npm install`**: `@kettuai/plugin-api` is injected locally into `node_modules/@kettuai/plugin-api/` by Kettu's `create_plugin` and is not published on the public npm registry.
+- **Build, Typecheck & Test**:
+  1. `npm run build` (`node scripts/build.mjs`) compiles `data/catalog.json.gz` + `src/{router,bot-manager,views,runtime}.mjs` into a single readable, non-minified `sh.kettu/main.js` (`< 8 MB`).
+  2. `npm run check` (`tsc -p jsconfig.json`) typechecks `sh.kettu/main.js` against `@kettuai/plugin-api`.
+  3. `node --test` (`npm test`) runs all 20 sandbox and router tests in `test/plugin.test.mjs` and `test/router.test.mjs`.
+- **Shipped Inventory**:
+  - **Catalog**: 284 specialist roles across 18 divisions + 4 NEXUS team playbooks (`startup-mvp`, `enterprise-feature`, `marketing-campaign`, `incident-response`).
+  - **Manifest (`plugin.json`)**: 7 permissions (`tools`, `bots.manage`, `workspace.read`, `sessions.summary`, `sessions.content`, `prompt.attach`, `projects.paths`), 2 events (`session.beforeSend`, `workspace.changed`), 7 settings, 5 agent tools (`route_task`, `provision_bot`, `dispatch_bot`, `list_roles`, `get_role`), 6 views (`hub`, `catalog-pane`, `role-detail`, `dispatch-form`, `plugin-status`, `tool-card`), 7 UI slots (including dual statusbar pills `agency-status` and `agency-route-toggle`), 1 `@` mention source (`role`), and 5 Search actions (`open-hub`, `open-pane`, `create-director-bot`, `sync-host-bots`, `toggle-session-routing`).
+  - **Static Extensions**: 1 skill (`skills/agency-router/SKILL.md`), 3 slash commands (`/agency`, `/agency-team`, `/agency-hire`), and 1 session role (`sh.kettu/roles/agency-director.md`).
+  - **Marketplace Budgets**: Keep `description` and `locales.*.description` in `plugin.json` concise (one line), non-ignored files `< 400`, and total package size `< 10 MB`.
+

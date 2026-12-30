@@ -17,7 +17,7 @@
 | `plugin.json` | Agent Plugins `1.1.0` manifest with `extensions["sh.kettu"]` (`format: 1`, `api: 1`, `script: "./sh.kettu/main.js"`) |
 | `sh.kettu/main.js` | Single CommonJS sandbox entry script (`// @ts-check` + `/// <reference types="@kettuai/plugin-api" />`) |
 | `test/plugin.test.mjs` | Zero-dependency sandbox test suite using `node:test` and `loadPlugin` from `@kettuai/plugin-api/testing` |
-| `package.json` | Scripts: `"test": "node --test"`, `"check": "tsc -p jsconfig.json"` |
+| `package.json` | Scripts: `"build": "node scripts/build.mjs"`, `"test": "node --test"`, `"check": "tsc -p jsconfig.json"` |
 | `jsconfig.json` | Strict JS typecheck config (`target: "ES2022"`, `module: "CommonJS"`, `types: []`, `include: ["sh.kettu/**/*.js"]`) |
 | `AGENTS.md` | Kettu plugin authoring & reload loop instructions |
 | `README.md` | Plain-text Marketplace overview |
@@ -74,18 +74,20 @@
   "name": "agency-agents",
   "displayName": "Agency Agents",
   "version": "0.1.0",
-  "description": "140+ specialist AI agency roles with automatic bilingual routing and Kettu Bot dispatch.",
+  "description": "284 specialist roles auto-routed to Kettu Bots.",
   "license": "MIT",
+  "homepage": "https://github.com/SakurajimMai/agency-agents",
+  "repository": "https://github.com/SakurajimMai/agency-agents",
   "category": "bots",
-  "keywords": ["bots", "roles", "router", "agency", "multi-agent", "dispatch"],
+  "keywords": ["bots", "agency-agents", "router", "roles", "multi-agent", "dispatch"],
   "locales": {
     "en": {
       "title": "Agency Agents",
-      "description": "140+ specialist roles with automatic task routing and Kettu Bot dispatch."
+      "description": "284 specialist roles auto-routed to Kettu Bots."
     },
     "zh-CN": {
       "title": "Agency 专家团队",
-      "description": "聚合 140+ 领域专家角色，支持中英双语意图识别与自动派发至对应 Kettu Bot 执行。"
+      "description": "聚合 284 位专家角色，自动路由派发 Bot。"
     }
   },
   "extensions": {
@@ -93,11 +95,11 @@
       "format": 1,
       "kettu": ">=0.1.105",
       "category": "bots",
-      "tags": ["bots", "agency-agents", "router", "roles", "automation"],
+      "tags": ["bots", "agency-agents", "router", "roles", "dispatch"],
       "title": { "en": "Agency Agents", "zh-CN": "Agency 专家团队" },
       "description": {
-        "en": "Routes your messages to 140+ specialist roles and dispatches matching Kettu Bots.",
-        "zh-CN": "自动识别消息意图并路由派发给匹配的领域专家 Kettu Bot。"
+        "en": "284 specialist roles auto-routed to Kettu Bots.",
+        "zh-CN": "聚合 284 位专家角色，自动路由派发 Bot。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -141,7 +143,7 @@ Kettu automatically discovers these files from the package folder on `install_ex
    - `<role-name>` regex: `^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$`, max 32 KB recommended (256 KB hard item cap).
    - Frontmatter (all optional): `name`, `description`, `agent` (agent id or harness name), `model`, `effort`, `skills`, `mcp`. Body is the system/role instructions given to any session or Workflow step started as that role.
    - Shown in **New Session → Agent Picker → Roles** and **Marketplace › Installed › Commands & Roles**.
-   - **Budget Note**: Keep total packaged files across the whole repo **< 400 files** so `marketplace_check` passes Marketplace publishing limits! (~144 role files in `sh.kettu/roles/` + ~20 source/test/skill/command/doc files = ~165 files total, well within 400).
+   - **Budget Note**: Keep total packaged files across the whole repo **< 400 files** and **< 10 MB** so `marketplace_check` passes Marketplace publishing limits! (`sh.kettu/roles/agency-director.md` ships as the Chief Dispatcher session role while all **284 specialist roles across 18 divisions + 4 NEXUS packs** are compiled into `data/catalog.json.gz` and bundled into `sh.kettu/main.js`, keeping total packaged files around ~27 files).
 
 ---
 
@@ -208,7 +210,7 @@ type BeforeSendResult = {
 **Critical Execution Rules for `session.beforeSend`**:
 1. **500 ms Hard Wall-Clock Deadline** (including cold QuickJS script load!). If the listener takes > 500 ms or throws, Kettu skips it and sends the message unmodified.
 2. **Never call `models.ask`, `network.fetch`, or `tools.call` inside `session.beforeSend`**. Instead:
-   - Keep the compiled Agency role keyword index in memory inside `sh.kettu/main.js` (scoring ~145 roles takes **< 2 ms** in QuickJS).
+   - Keep the precompiled Agency role keyword & CJK bigram index in memory inside `sh.kettu/main.js` (scoring all **284 roles across 18 divisions** takes **< 2 ms** warm / **< 5 ms** overall in QuickJS).
    - Keep an in-memory snapshot of `workspace.bots` + custom role→Bot mappings from `storage`, warmed lazily and invalidated via `kettu.on('workspace.changed', ...)`.
    - Note on cold start: if `session.beforeSend` is the very first event that wakes the script, a single fast `Promise.all([kettu.call('settings.get', ...), kettu.call('workspace.bots'), kettu.call('storage.get', 'botMap')])` resolves over local IPC in ~5–15 ms, well within 500 ms; caching the result in module-level variables makes subsequent turns **< 2 ms** with zero IPC calls!
 3. **Filter by `session?.origin`**:
@@ -362,7 +364,7 @@ interface KettuToolResult {
 - Manifest:
   ```json
   "mentions": [
-    { "id": "specialist", "title": { "en": "Agency Specialists", "zh-CN": "Agency 专家角色" }, "icon": "sparkles" }
+    { "id": "role", "title": { "en": "Agency Specialists", "zh-CN": "Agency 专家角色" }, "icon": "sparkles" }
   ]
   ```
 - Hooks:
@@ -379,9 +381,11 @@ interface KettuToolResult {
   - `sidebar.page`: `{ slot: "sidebar.page", id: "agency-hub", title: { en: "Agency", zh-CN: "专家团队" }, icon: "sparkles", view: "hub" }` (supports `ui.setBadge('agency-hub', count)`!)
   - `composer.action`: button in the message composer; `slot.run` receives `{ id, locale, text /* current draft */, project?, session? }` and can return `{ open: { view, params } }`, `{ insert }`, `{ replace }`, or `{ notice }`!
   - `message.action`: button on user/agent messages or selected text (`when: { from: ["user", "agent"], on: ["message", "selection"] }`); `slot.run` receives `{ id, locale, text, session? }` and can immediately dispatch `text` to the best-matching Bot or open a dispatch picker view!
-  - `statusbar.item`: `{ slot: "statusbar.item", id: "router-status", title: { en: "Agency Router", zh-CN: "专家路由" }, icon: "sparkles", view: "hub" }` — displays live routing mode / active specialist status below the composer via `slot.item` / `ui.setItem`!
+  - `statusbar.item` (dual statusbar pills under the composer):
+    - `{ slot: "statusbar.item", id: "agency-status", title: { en: "Agency Specialists", zh-CN: "专家目录" }, icon: "list", view: "catalog-pane" }` — displays `284 · N Bot(s)` and opens the 18-division `catalog-pane` directory side panel.
+    - `{ slot: "statusbar.item", id: "agency-route-toggle", title: { en: "Agency Auto-Route (ON/OFF)", zh-CN: "专家路由开关 (ON/OFF)" }, icon: "sparkles" }` — single-click per-session ON/OFF auto-routing switch (showing `DIRECT`/`直连` loop-guard inside specialist Bot sessions).
   - `thread.tool-card`: renders custom status cards inline when an agent calls our plugin's tools.
-  - `search.source`: `{ slot: "search.source", id: "roles-search", title: { en: "Agency Roles", zh-CN: "专家角色" } }` — lets users search all 140+ roles directly from Kettu's global `Cmd/Ctrl+K` Search (`slot.search` → `SlotSearchRow[]` with `open: { view: "role-detail", params: { role: id } }`)!
+  - `search.source`: `{ slot: "search.source", id: "agency-search", title: { en: "Agency Roles", zh-CN: "Agency 专家角色" }, icon: "sparkles" }` — lets users search all **284 roles** directly from Kettu's global `Cmd/Ctrl+K` Search (`slot.search` → `SlotSearchRow[]` with `open: { view: "role-detail", params: { role: id } }`)!
 - **Search Actions (`extensions["sh.kettu"].actions`, max 24)**:
   - Global command-palette actions (`action.run`), e.g. opening the pane, toggling auto-routing note, or provisioning recommended core Bots.
 - **Click-Gated Navigation Rule**:
@@ -466,19 +470,19 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
 
 1. **What `session.beforeSend` CAN and CANNOT do**:
    - `session.beforeSend` **cannot** silently cancel a user's turn in session A and teleport them to Bot B's window (`hold` leaves an error notice and puts unsent text back in the composer; `ui.focusSession` only works on UI clicks; `session.beforeRoute` only picks backup accounts of the same agent/model).
-   - `session.beforeSend` **CAN** inspect every incoming user message (`text` via `sessions.content`, `session` via `sessions.summary`) in **< 5 ms** (pure in-memory bilingual scoring against the bundled ~144-role catalog + cached `workspace.bots` & custom alias map) and attach a structured routing directive (`{ attach: [{ title, text }] }`).
+   - `session.beforeSend` **CAN** inspect every incoming user message (`text` via `sessions.content`, `session` via `sessions.summary`) in **< 5 ms** (pure in-memory bilingual scoring against the bundled **284-role / 18-division** catalog + cached `workspace.bots` & custom binding map) and attach a structured routing directive (`{ attach: [{ title, text }] }`).
 2. **Why Combining `session.beforeSend` + `skills/agency-router/SKILL.md` + `agency_agents__*` Tools + Kettu's Native `handoff_to_bot` Is Seamless**:
    - **Existing Bot Match (Zero Provisioning Needed)**:
      - Suppose the user writes *"帮我排查 PostgreSQL 慢查询和索引问题"* or *"Build a React dashboard component"*.
-     - Our in-memory router matches the Agency specialist (`database-optimizer` / `frontend-developer`) AND checks `workspace.bots` + our role-to-Bot alias resolver (which automatically recognizes **both** plugin-provisioned `@ag-*` Bots **and** existing host Bots like `@dba`, `@frontend`, `@backend`, `@qaengineer`, `@security-engineer`, `@product-manager`, `@aiops`, `@codereviewe`, `@leader`, plus any user overrides saved in `storage`!).
+     - Our in-memory router matches the Agency specialist (`ag-database-optimizer` / `ag-frontend-developer`) AND checks `workspace.bots` + our role-to-Bot alias resolver (which automatically recognizes **both** plugin-provisioned `@ag-*` Bots **and** existing host Bots like `@dba`, `@frontend`, `@backend`, `@qaengineer`, `@security-engineer`, `@product-manager`, `@aiops`, `@codereviewe`, `@leader`, plus any user overrides saved in `storage`!).
      - `session.beforeSend` attaches:
-       - `title`: `"Agency Dispatch → @dba (Database Optimizer)"` (or localized Chinese title)
+       - `title`: `"Agency Auto-Dispatch → @dba (Database Optimizer)"` (or localized Chinese title)
        - `text`: concise routing metadata + instruction telling the session agent to **immediately call Kettu's built-in `handoff_to_bot(bot: "@dba", title, text, contextSummary)`** (when `autoRouteMode === "auto_handoff"`).
      - Because the **session's own agent** executes Kettu's native `handoff_to_bot`, Kettu displays its first-class Bot Handoff card in the thread, runs the specialist Bot in its own isolated session/worktree, and **automatically wakes the user's session with the specialist Bot's final report and delivered files**!
    - **Unprovisioned Specialist Match (Lazy On-Demand Provisioning!)**:
-     - Suppose the user asks for a specialist not yet created as a Bot on the host (e.g., *"Design a SwiftUI visionOS spatial window layout"* → `visionos-spatial-engineer`).
-     - Avoid pre-creating 144 Bots on install (which would flood the user's Kettu sidebar with 144 Bots!).
-     - Instead, when `autoProvisionBots: true`, `session.beforeSend` attaches an instruction telling the session agent to call `agency_agents__provision_bot(role: "visionos-spatial-engineer", grantCurrentProject: true)` followed immediately by native `handoff_to_bot(bot: "@ag-visionos-spatial-engineer", ...)` (or `agency_agents__dispatch_bot` in one step!).
+     - Suppose the user asks for a specialist not yet created as a Bot on the host (e.g., *"Design a SwiftUI visionOS spatial window layout"* → `ag-visionos-spatial-engineer`).
+     - Avoid pre-creating 284 Bots on install (which would flood the user's Kettu sidebar with 284 Bots!).
+     - Instead, when `autoProvisionBots: true`, `session.beforeSend` attaches an instruction telling the session agent to call `agency_agents__provision_bot(role: "ag-visionos-spatial-engineer", grantProject: true)` followed immediately by native `handoff_to_bot(bot: "@ag-visionos-spatial-engineer", ...)` (or `agency_agents__dispatch_bot` in one step!).
      - Inside `exports.provision_bot`, `kettu.call('tools.call', 'create_bot', ...)` creates `@ag-visionos-spatial-engineer` **instantly with zero confirmation popup** (complete with origami `avatarPreset`, `avatarPalette`, bilingual description, full `ROLE.md`, chosen `agent`, `showWorkInProjects`, and optional `project` grant from the calling session's `projectPath`!), then the session agent calls native `handoff_to_bot` so the user gets full native wakeup delivery!
    - **Direct UI / 1-Click Dispatch (No Intermediate Agent Turn Needed)**:
      - From the **Agency Sidebar Hub** (`sidebar.page`), **Session Side Pane** (`pane: true`), **Composer Button** (`composer.action`), or **Message Toolbar Button** (`message.action` — "Dispatch to Agency Bot"), the user can click **Dispatch** and the plugin script directly executes `create_bot` (if needed) + `handoff_to_bot` via `kettu.call('tools.call', ...)` in one click, updating the Bot Work Monitor view via `read_bot_work`!
@@ -487,15 +491,21 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
 
 ```text
 /root/code/agency-agents/
-├── plugin.json                          # Manifest (permissions, events, settings, tools, views, actions, slots, mentions)
-├── package.json                         # "test": "node --test", "build": "node scripts/build.mjs"
+├── plugin.json                          # Manifest (7 permissions, 2 events, 7 settings, 5 tools, 6 views, 7 slots, 1 mention, 5 actions)
+├── package.json                         # "build": "node scripts/build.mjs", "check": "tsc -p jsconfig.json", "test": "node --test"
 ├── jsconfig.json                        # Typechecks sh.kettu/main.js against @kettuai/plugin-api
-├── AGENTS.md                            # Kettu plugin loop guide
-├── README.md                            # Bilingual overview & usage guide
+├── LICENSE                              # MIT License + upstream msitarzewski/agency-agents attribution
+├── AGENTS.md                            # Kettu plugin loop & workspace rules
+├── README.md                            # Flagship bilingual (中文 + English) overview & quick start
 ├── assets/
-│   └── icon.png                         # 512x512 square PNG icon (<= 512 KB)
+│   └── icon.png                         # Square PNG icon (<= 512 KB)
+├── data/
+│   ├── catalog.json.gz                  # Level-9 gzipped 284-role / 18-division / 4-NEXUS-pack bilingual catalog
+│   └── i18n-zh-supplement.json          # Simplified Chinese role & specialty supplement
 ├── docs/
-│   └── plugin-api-spec.md               # This API & architecture specification
+│   ├── USAGE.md                         # Step-by-step usage recipes, scenarios & troubleshooting
+│   ├── ARCHITECTURE.md                  # Maintainer guide, QuickJS lazy bundle & upstream sync pipeline
+│   └── plugin-api-spec.md               # This Kettu Plugin API & architecture specification
 ├── skills/
 │   └── agency-router/
 │       └── SKILL.md                     # Teaches all agents how to follow Agency Router attachments,
@@ -505,19 +515,20 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
 │   ├── commands/
 │   │   ├── agency.md                    # /agency <task> — explicit auto-route & Bot dispatch
 │   │   ├── agency-team.md               # /agency-team <goal> — multi-specialist decomposition & parallel Bot handoffs
-│   │   └── agency-role.md               # /agency-role <role> <task> — target a specific specialist role
+│   │   └── agency-hire.md               # /agency-hire <specialist> — search & provision specialist, division, or NEXUS pack
 │   └── roles/
-│       └── <role-slug>.md               # Specialist roles (<= 32 KB each) for New Session -> Roles & Workflows
+│       └── agency-director.md           # Chief Agency Director (@ag-director) session role
 ├── src/                                 # Clean modular source bundled into sh.kettu/main.js
-│   ├── roles-data.mjs                   # Normalized ~144 roles catalog (bilingual metadata, keywords, ROLE.md)
-│   ├── router.mjs                       # <2ms deterministic bilingual BM25/keyword/synonym/stack intent scorer
-│   ├── bot-manager.mjs                  # Host Bot matcher (existing @frontend/@backend/... + @ag-*), create/update/handoff/read_bot_work
-│   ├── views.mjs                        # Sidebar Hub (page), Session Pane (list), Role Detail (detail), Dispatch Form (form)
-│   └── index.mjs                        # Top-level kettu.on(...) hooks & exports.<toolName> handlers
+│   ├── router.mjs                       # <2ms deterministic bilingual keyword/synonym/stem/bigram intent scorer
+│   ├── bot-manager.mjs                  # Host Bot affinity, create/update/handoff/read_bot_work & per-session overrides
+│   ├── views.mjs                        # 6 WCAG 2.1 AA views, 7 UI slots, @ mentions & 5 Search actions
+│   └── runtime.mjs                      # Top-level kettu.on(...) hooks & exports.<toolName> handlers
 ├── scripts/
-│   └── build.mjs                        # Zero-dependency bundler concatenating src/* -> readable sh.kettu/main.js
+│   ├── build.mjs                        # Zero-dependency bundler splitting catalog into 3 lazy tiers + binary-search index
+│   └── sync-upstream.mjs                # Repeatable upstream msitarzewski/agency-agents -> data/catalog.json.gz builder
 └── test/
-    └── *.test.mjs                       # Comprehensive node:test suites using @kettuai/plugin-api/testing
+    ├── plugin.test.mjs                  # End-to-end sandbox suite (@kettuai/plugin-api/testing)
+    └── router.test.mjs                  # Catalog integrity, bilingual routing accuracy & latency benchmarks
 ```
 
 ### 7.3 Exact Manifest Declarations Recommended for Implementation
@@ -548,11 +559,11 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
    - Args: `{ role: string, agent?: string, grantProject?: boolean, forceUpdate?: boolean }`
    - Resolves `role` (by id, handle, or name), reuses mapped existing Bot unless `forceUpdate` or creates/updates `@ag-<slug>` via `tools.call('create_bot' | 'update_bot', ...)`, optionally granting the calling `{ session }`'s `projectPath` at `defaultProjectGrantLevel`. Returns `{ botId, handle: "@...", created, reused }` so the session agent can immediately call Kettu's native `handoff_to_bot`!
 3. `dispatch_bot` (`agency_agents__dispatch_bot`):
-   - Args: `{ task: string, role?: string, title?: string, contextSummary?: string, grantProject?: boolean }`
-   - Auto-selects the best specialist if `role` is omitted, ensures the target Bot exists (reusing or provisioning it), and dispatches work via `tools.call('handoff_to_bot', ...)` (or returns native handoff parameters), recording dispatch history in `storage`.
+   - Args: `{ task: string, role?: string, title?: string, contextSummary?: string, grantProject?: boolean, mode?: string }`
+   - Auto-selects the best specialist if `role` is omitted, ensures the target Bot exists (reusing or provisioning it), and dispatches work via `tools.call('handoff_to_bot', ...)`, recording dispatch history in `storage`.
 4. `list_roles` (`agency_agents__list_roles`):
-   - Args: `{ division?: string, query?: string, onlyProvisioned?: boolean, limit?: integer (1..200) }`
-   - Lists matching Agency specialist roles with division, bilingual title/summary, and linked Kettu Bot status.
+   - Args: `{ division?: string, query?: string, onlyProvisioned?: boolean, limit?: integer (1..284, default 30) }`
+   - Lists matching Agency specialist roles across all 18 divisions with division, bilingual title/summary, and linked Kettu Bot status.
 5. `get_role` (`agency_agents__get_role`):
    - Args: `{ role: string, includePrompt?: boolean }`
    - Returns full `ROLE.md` instructions, metadata, and any active work items (`read_bot_work`) for its linked Bot.
@@ -565,14 +576,19 @@ test('auto-routes bilingual frontend message in session.beforeSend and provision
   4. `dispatch-form` (`kind: "form"`): Quick modal/view form prefilled with message/draft text and auto-recommended specialist `choice` dropdown to dispatch directly via `handoff_to_bot`.
   5. `plugin-status` (`kind: "actions"`, `page: true`): Compact status & quick setup actions on the plugin's Marketplace page (**Open Agency Hub**, **Provision Core Team Pack**, **Sync Existing Host Bots**).
   6. `tool-card` (`kind: "detail"`): Inline thread card for `thread.tool-card` displaying routed specialist, confidence badge, and target `@handle`.
-- **`slots`**:
+- **`slots`** (7 total):
   - `sidebar.page` (`id: "agency-hub"`, `view: "hub"`, `icon: "sparkles"`)
-  - `statusbar.item` (`id: "agency-status"`, `view: "catalog-pane"`, `icon: "sparkles"`)
-  - `composer.action` (`id: "match-specialist"`, `icon: "sparkles"` — analyzes current composer draft, shows matched specialist or opens `dispatch-form`)
-  - `message.action` (`id: "dispatch-message"`, `icon: "rocket"`, `when: { from: ["user", "agent"], on: ["message", "selection"] }` — opens `dispatch-form` prefilled with selected text or dispatches to best Bot)
-  - `search.source` (`id: "agency-search"` — searches all 140+ roles in `Cmd/Ctrl+K`)
+  - `statusbar.item` (`id: "agency-status"`, `view: "catalog-pane"`, `icon: "list"` — opens the 284-specialist directory side panel)
+  - `statusbar.item` (`id: "agency-route-toggle"`, `icon: "sparkles"` — single-click per-session ON/OFF auto-routing toggle, showing `DIRECT` / `直连` inside passive specialist Bot sessions)
+  - `composer.action` (`id: "match-specialist"`, `icon: "sparkles"` — analyzes current composer draft and opens `dispatch-form`, or `catalog-pane` when empty)
+  - `message.action` (`id: "dispatch-message"`, `icon: "rocket"`, `when: { from: ["user", "agent"], on: ["message", "selection"] }` — opens `dispatch-form` prefilled with message or selected text)
+  - `search.source` (`id: "agency-search"`, `icon: "sparkles"` — searches all 284 roles across 18 divisions in `Cmd/Ctrl+K`)
   - `thread.tool-card` (`id: "agency-tool-card"`, `view: "tool-card"`, `when: { tools: ["route_task", "provision_bot", "dispatch_bot"] }`)
 - **`mentions`**:
   - `{ id: "role", title: { en: "Agency Specialists", zh-CN: "Agency 专家角色" }, icon: "sparkles" }`
-- **`actions`**:
-  - `open-pane` (opens `catalog-pane`), `open-hub` (opens `dispatch-form` / `hub`), `provision-core-pack` (provisions curated 8–10 core division lead Bots if not already covered by host Bots), `sync-host-bots` (auto-maps existing host Bots like `@frontend`, `@backend`, `@qaengineer`, `@dba`, `@security-engineer`, `@product-manager`, `@aiops`, `@codereviewe`, `@leader` to matching Agency roles).
+- **`actions`** (5 Search / Command Palette actions):
+  - `open-hub` (opens `hub` via `ui.openView('hub')`),
+  - `open-pane` (opens `catalog-pane`),
+  - `create-director-bot` (provisions `@ag-director` Chief Router Bot),
+  - `sync-host-bots` (scans and links existing host Bots like `@frontend`, `@backend`, `@qaengineer`, `@dba`, `@security-engineer`, `@product-manager`, `@aiops`, `@codereviewe`, `@leader` to matching Agency roles),
+  - `toggle-session-routing` (toggles auto-routing `ON` or `OFF` for the active conversation alone).
