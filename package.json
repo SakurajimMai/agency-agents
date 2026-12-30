@@ -1,0 +1,14 @@
+{
+  "name": "agency-agents",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc -p jsconfig.json",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@kettuai/plugin-api": "^1.0.0",
+    "typescript": "^6.0.0"
+  }
+}

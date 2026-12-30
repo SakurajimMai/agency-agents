@@ -1,0 +1,565 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "agency-agents",
+  "displayName": "Agency Agents",
+  "version": "0.1.0",
+  "description": "284 specialist roles auto-routed to Kettu Bots.",
+  "license": "MIT",
+  "repository": "https://github.com/msitarzewski/agency-agents",
+  "category": "bots",
+  "keywords": [
+    "bots",
+    "agency-agents",
+    "router",
+    "roles",
+    "multi-agent",
+    "dispatch"
+  ],
+  "locales": {
+    "en": {
+      "title": "Agency Agents",
+      "description": "284 specialist roles auto-routed to Kettu Bots."
+    },
+    "zh-CN": {
+      "title": "Agency 专家团队",
+      "description": "聚合 284 位专家角色，自动路由派发 Bot。"
+    }
+  },
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "kettu": ">=0.1.105",
+      "category": "bots",
+      "tags": [
+        "bots",
+        "agency-agents",
+        "router",
+        "roles",
+        "dispatch"
+      ],
+      "title": {
+        "en": "Agency Agents",
+        "zh-CN": "Agency 专家团队"
+      },
+      "description": {
+        "en": "284 specialist roles auto-routed to Kettu Bots.",
+        "zh-CN": "聚合 284 位专家角色，自动路由派发 Bot。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "tools",
+        "bots.manage",
+        "workspace.read",
+        "sessions.summary",
+        "sessions.content",
+        "prompt.attach",
+        "projects.paths"
+      ],
+      "events": [
+        "session.beforeSend",
+        "workspace.changed"
+      ],
+      "settings": [
+        {
+          "key": "autoRouteMode",
+          "type": "select",
+          "default": "auto_handoff",
+          "title": {
+            "en": "Automatic message routing",
+            "zh-CN": "消息自动路由模式"
+          },
+          "description": {
+            "en": "How user messages in regular sessions are routed to specialist Bots.",
+            "zh-CN": "普通会话中发送消息时如何自动匹配并派发给专家 Bot。"
+          },
+          "options": [
+            {
+              "value": "auto_handoff",
+              "title": {
+                "en": "Auto hand off to specialist Bot",
+                "zh-CN": "自动转交匹配的专家 Bot 执行"
+              }
+            },
+            {
+              "value": "auto_persona",
+              "title": {
+                "en": "Attach specialist persona in current session",
+                "zh-CN": "在当前会话直接注入专家角色指令"
+              }
+            },
+            {
+              "value": "suggest_only",
+              "title": {
+                "en": "Suggest matching specialist quietly",
+                "zh-CN": "仅附带专家推荐提示（不强制转交）"
+              }
+            },
+            {
+              "value": "off",
+              "title": {
+                "en": "Off (manual @mention, /agency, or UI only)",
+                "zh-CN": "关闭（仅手动 @提及、/agency 命令或面板派发）"
+              }
+            }
+          ]
+        },
+        {
+          "key": "minConfidence",
+          "type": "number",
+          "min": 10,
+          "max": 100,
+          "step": 5,
+          "default": 35,
+          "unit": "%",
+          "title": {
+            "en": "Minimum routing confidence",
+            "zh-CN": "自动路由最低置信度"
+          },
+          "description": {
+            "en": "Messages scoring below this threshold stay in the current session.",
+            "zh-CN": "匹配得分低于该阈值时保持原会话正常回复。"
+          }
+        },
+        {
+          "key": "autoProvisionBots",
+          "type": "boolean",
+          "default": true,
+          "title": {
+            "en": "Create missing specialist Bots on demand",
+            "zh-CN": "按需自动创建缺失的专家 Bot"
+          },
+          "description": {
+            "en": "Lazily create @ag-* Kettu Bots when a matched role has no Bot yet.",
+            "zh-CN": "当匹配的专家尚未创建 Bot 时，按需自动创建 @ag-* 专家 Bot。"
+          }
+        },
+        {
+          "key": "reuseExistingHostBots",
+          "type": "boolean",
+          "default": true,
+          "title": {
+            "en": "Reuse existing specialist Bots on this host",
+            "zh-CN": "优先复用本机已有领域专家 Bot"
+          },
+          "description": {
+            "en": "Route matching tasks to existing Bots (@frontend, @backend, @qaengineer, @dba, etc.) first.",
+            "zh-CN": "优先派发给本机已有的 @frontend、@backend、@qaengineer、@dba 等管家 Bot。"
+          }
+        },
+        {
+          "key": "defaultBotAgent",
+          "type": "agent",
+          "title": {
+            "en": "Default agent for new Agency Bots",
+            "zh-CN": "新建专家 Bot 默认智能体"
+          },
+          "description": {
+            "en": "Leave empty to use the calling session's agent or workspace default.",
+            "zh-CN": "留空则默认使用当前会话或工作区默认就绪的智能体。"
+          }
+        },
+        {
+          "key": "defaultProjectGrantLevel",
+          "type": "select",
+          "default": "commands",
+          "title": {
+            "en": "Default project grant for new Bots",
+            "zh-CN": "新建专家 Bot 默认项目权限"
+          },
+          "description": {
+            "en": "Project access level granted when provisioning a Bot in a project.",
+            "zh-CN": "在项目中创建专家 Bot 时自动授予的项目目录访问级别。"
+          },
+          "options": [
+            {
+              "value": "none",
+              "title": {
+                "en": "None (ask when needed)",
+                "zh-CN": "不预授权（按需申请）"
+              }
+            },
+            {
+              "value": "read",
+              "title": {
+                "en": "Read-only",
+                "zh-CN": "只读 (read)"
+              }
+            },
+            {
+              "value": "write",
+              "title": {
+                "en": "Read & write files",
+                "zh-CN": "读写文件 (write)"
+              }
+            },
+            {
+              "value": "commands",
+              "title": {
+                "en": "Read, write & run commands",
+                "zh-CN": "读写与运行命令 (commands)"
+              }
+            },
+            {
+              "value": "full",
+              "title": {
+                "en": "Full access",
+                "zh-CN": "完全访问权限 (full)"
+              }
+            }
+          ]
+        },
+        {
+          "key": "showBotWorkInProjects",
+          "type": "boolean",
+          "default": true,
+          "title": {
+            "en": "Show Bot work sessions in project sidebar",
+            "zh-CN": "在项目侧边栏显示 Bot 工作会话"
+          },
+          "description": {
+            "en": "Lets you view and collaborate in specialist Bot work sessions directly.",
+            "zh-CN": "允许直接在项目侧边栏查看并参与专家 Bot 的执行会话。"
+          }
+        }
+      ],
+      "tools": [
+        {
+          "name": "route_task",
+          "description": "Classifies a task in English or Chinese across 284 Agency specialist roles (18 divisions), checks linked Kettu Bots on this host, and returns ranked specialist recommendations and multi-role team decompositions.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "task": {
+                "type": "string",
+                "description": "The user task or message to classify and route."
+              },
+              "division": {
+                "type": "string",
+                "description": "Optional division filter slug (e.g. engineering, design, testing, product, security, marketing)."
+              },
+              "topK": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10,
+                "description": "Maximum number of ranked specialist candidates to return (default 5)."
+              }
+            },
+            "required": [
+              "task"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "provision_bot",
+          "description": "Ensures a Kettu Bot exists for an Agency specialist role (reusing a mapped existing host Bot such as @frontend/@backend/@dba when enabled, or creating @ag-<slug> with its ROLE.md, avatar, and optional current-project grant). Returns the ready @handle and botId so you can immediately call handoff_to_bot.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "description": "Role id, @handle, slug, or name (e.g. ag-frontend-developer, frontend-developer, or ag-director)."
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional Kettu agent id override for a newly created Bot."
+              },
+              "grantProject": {
+                "type": "boolean",
+                "description": "Grant the current session's project folder to a newly created Bot (default true)."
+              },
+              "forceUpdate": {
+                "type": "boolean",
+                "description": "Sync ROLE.md and metadata if an @ag-* Bot already exists (never overwrites non-ag user Bots)."
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "dispatch_bot",
+          "description": "Routes a task to the best-matching (or specified) Agency specialist, provisions its Kettu Bot on demand if missing, and dispatches the task via handoff_to_bot.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "task": {
+                "type": "string",
+                "description": "Full task instructions to send to the specialist Bot."
+              },
+              "role": {
+                "type": "string",
+                "description": "Optional target role id/@handle; auto-detected from task when omitted."
+              },
+              "title": {
+                "type": "string",
+                "description": "Optional short job title (<= 80 chars)."
+              },
+              "contextSummary": {
+                "type": "string",
+                "description": "Optional concise project/session context summary (<= 4000 chars)."
+              },
+              "grantProject": {
+                "type": "boolean",
+                "description": "Grant current project folder when provisioning a new Bot (default true)."
+              },
+              "mode": {
+                "type": "string",
+                "description": "Optional permission ceiling for the handed-off work session."
+              }
+            },
+            "required": [
+              "task"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_roles",
+          "description": "Lists or searches the 284 Agency specialist roles by division, keyword query, or provisioned Bot status.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "division": {
+                "type": "string",
+                "description": "Optional division slug (e.g. engineering, design, marketing, security, testing, product)."
+              },
+              "query": {
+                "type": "string",
+                "description": "Optional bilingual search query matching role names, specialties, or tech stacks."
+              },
+              "onlyProvisioned": {
+                "type": "boolean",
+                "description": "When true, return only roles that already have an active linked Kettu Bot on this host."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 284,
+                "description": "Maximum number of roles to return (default 30)."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_role",
+          "description": "Reads full details, linked Kettu Bot status, active work items, and optionally full ROLE.md instructions for one Agency specialist role.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "description": "Role id, @handle, slug, English name, or Chinese name."
+              },
+              "includePrompt": {
+                "type": "boolean",
+                "description": "Include full ROLE.md persona instructions (default true)."
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "hub",
+          "kind": "page",
+          "title": {
+            "en": "Agency Command Center",
+            "zh-CN": "Agency 专家调度中心"
+          },
+          "icon": "sparkles"
+        },
+        {
+          "id": "catalog-pane",
+          "kind": "list",
+          "title": {
+            "en": "Agency Specialists",
+            "zh-CN": "Agency 专家目录"
+          },
+          "icon": "sparkles",
+          "pane": true
+        },
+        {
+          "id": "role-detail",
+          "kind": "detail",
+          "title": {
+            "en": "Specialist Profile",
+            "zh-CN": "专家角色详情"
+          },
+          "icon": "user"
+        },
+        {
+          "id": "dispatch-form",
+          "kind": "form",
+          "title": {
+            "en": "Dispatch to Specialist Bot",
+            "zh-CN": "派发任务给专家 Bot"
+          },
+          "icon": "rocket"
+        },
+        {
+          "id": "plugin-status",
+          "kind": "actions",
+          "title": {
+            "en": "Agency Quick Setup",
+            "zh-CN": "Agency 快捷配置"
+          },
+          "icon": "sparkles",
+          "page": true
+        },
+        {
+          "id": "tool-card",
+          "kind": "detail",
+          "title": {
+            "en": "Agency Dispatch",
+            "zh-CN": "专家路由调度"
+          },
+          "icon": "rocket"
+        }
+      ],
+      "slots": [
+        {
+          "slot": "sidebar.page",
+          "id": "agency-hub",
+          "title": {
+            "en": "Agency",
+            "zh-CN": "专家团队"
+          },
+          "icon": "sparkles",
+          "view": "hub"
+        },
+        {
+          "slot": "statusbar.item",
+          "id": "agency-status",
+          "title": {
+            "en": "Agency Router",
+            "zh-CN": "专家路由"
+          },
+          "icon": "sparkles",
+          "view": "catalog-pane"
+        },
+        {
+          "slot": "composer.action",
+          "id": "match-specialist",
+          "title": {
+            "en": "Match Specialist",
+            "zh-CN": "匹配专家 Bot"
+          },
+          "icon": "sparkles"
+        },
+        {
+          "slot": "message.action",
+          "id": "dispatch-message",
+          "title": {
+            "en": "Dispatch to Agency Bot",
+            "zh-CN": "派发给专家 Bot"
+          },
+          "icon": "rocket",
+          "when": {
+            "from": [
+              "user",
+              "agent"
+            ],
+            "on": [
+              "message",
+              "selection"
+            ]
+          }
+        },
+        {
+          "slot": "search.source",
+          "id": "agency-search",
+          "title": {
+            "en": "Agency Roles",
+            "zh-CN": "Agency 专家角色"
+          },
+          "icon": "sparkles"
+        },
+        {
+          "slot": "thread.tool-card",
+          "id": "agency-tool-card",
+          "title": {
+            "en": "Agency Dispatch",
+            "zh-CN": "专家调度"
+          },
+          "view": "tool-card",
+          "when": {
+            "tools": [
+              "route_task",
+              "provision_bot",
+              "dispatch_bot"
+            ]
+          }
+        }
+      ],
+      "mentions": [
+        {
+          "id": "role",
+          "title": {
+            "en": "Agency Specialists",
+            "zh-CN": "Agency 专家角色"
+          },
+          "icon": "sparkles"
+        }
+      ],
+      "actions": [
+        {
+          "id": "open-hub",
+          "title": {
+            "en": "Open Agency Command Center",
+            "zh-CN": "打开 Agency 专家调度中心"
+          },
+          "description": {
+            "en": "Browse 284 specialist roles, NEXUS team packs, and Bot dispatches.",
+            "zh-CN": "浏览 284 位专家角色、NEXUS 团队包与 Bot 派发记录。"
+          },
+          "icon": "sparkles"
+        },
+        {
+          "id": "open-pane",
+          "title": {
+            "en": "Open Agency Specialists Panel",
+            "zh-CN": "打开专家角色侧边面板"
+          },
+          "description": {
+            "en": "Open the 18-division specialist directory in the session side panel.",
+            "zh-CN": "在会话侧边栏打开 18 大部门专家目录。"
+          },
+          "icon": "list"
+        },
+        {
+          "id": "create-director-bot",
+          "title": {
+            "en": "Create @ag-director Router Bot",
+            "zh-CN": "创建 @ag-director 总调度官 Bot"
+          },
+          "description": {
+            "en": "Provision the Agency Director Bot to orchestrate multi-specialist workflows.",
+            "zh-CN": "创建 Agency 总调度官 Bot，统一编排跨领域多专家协作。"
+          },
+          "icon": "rocket"
+        },
+        {
+          "id": "sync-host-bots",
+          "title": {
+            "en": "Sync Existing Host Bots",
+            "zh-CN": "同步并关联本机已有专家 Bot"
+          },
+          "description": {
+            "en": "Detect and link existing specialist Bots (@frontend, @backend, @dba, etc.).",
+            "zh-CN": "扫描并自动关联本机已有的 @frontend、@backend、@dba 等专家 Bot。"
+          },
+          "icon": "reload"
+        }
+      ]
+    }
+  }
+}
