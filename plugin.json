@@ -443,8 +443,7 @@
             "en": "Agency Router",
             "zh-CN": "专家路由"
           },
-          "icon": "sparkles",
-          "view": "catalog-pane"
+          "icon": "sparkles"
         },
         {
           "slot": "composer.action",
@@ -558,6 +557,18 @@
             "zh-CN": "扫描并自动关联本机已有的 @frontend、@backend、@dba 等专家 Bot。"
           },
           "icon": "reload"
+        },
+        {
+          "id": "toggle-session-routing",
+          "title": {
+            "en": "Toggle Auto-Routing for Current Session (ON/OFF)",
+            "zh-CN": "切换当前会话专家自动路由 (ON/OFF)"
+          },
+          "description": {
+            "en": "Turn automatic specialist Bot routing ON or OFF for the active conversation only.",
+            "zh-CN": "单独开启或关闭当前会话的专家自动派发（不影响其他会话）。"
+          },
+          "icon": "sparkles"
         }
       ]
     }

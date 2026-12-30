@@ -33,9 +33,12 @@ const STORAGE_KEYS = {
   BINDINGS: 'roleBindings',
   HISTORY: 'dispatchHistory',
   STATS: 'routerStats',
+  SESSION_OVERRIDES: 'sessionRouteOverrides',
 }
 
 const MAX_HISTORY_ITEMS = 50
+const MAX_SESSION_OVERRIDES = 300
+const MAX_TRACKED_UI_SESSIONS = 120
 
 /**
  * @param {unknown} raw
@@ -128,7 +131,38 @@ export function createBotManager(deps) {
   let dispatchHistory = []
   /** @type {{ routedCount: number, dispatchedCount: number, lastSyncAt: number | null }} */
   let stats = { routedCount: 0, dispatchedCount: 0, lastSyncAt: null }
+  /** @type {Record<string, 'on' | 'off'>} */
+  let sessionRouteOverrides = {}
+  /** @type {string[]} */
+  let sessionOverrideOrder = []
+  /** @type {'on' | 'off' | null} */
+  let pendingNewSessionOverride = null
+  /** @type {Set<string>} */
+  const seenUserSessionIds = new Set()
+  /** @type {Set<string>} */
+  const trackedUiSessionIds = new Set()
+  /** @type {Map<string, { id: string, origin?: string, title?: string | null }>} */
+  const passiveBotSessions = new Map()
   let loadedStorage = false
+
+  /**
+   * Inserts or updates a per-session ON/OFF override in memory, capping to the 300 most recent entries.
+   * @param {string} sessionId
+   * @param {'on' | 'off'} state
+   */
+  function putSessionOverrideInMemory(sessionId, state) {
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+    if (!sid || (state !== 'on' && state !== 'off')) return
+    const existingIdx = sessionOverrideOrder.indexOf(sid)
+    if (existingIdx >= 0) sessionOverrideOrder.splice(existingIdx, 1)
+    delete sessionRouteOverrides[sid]
+    sessionRouteOverrides[sid] = state
+    sessionOverrideOrder.push(sid)
+    while (sessionOverrideOrder.length > MAX_SESSION_OVERRIDES) {
+      const oldest = sessionOverrideOrder.shift()
+      if (oldest) delete sessionRouteOverrides[oldest]
+    }
+  }
 
   /**
    * Rebuilds lookup maps whenever hostBots updates.
@@ -173,13 +207,14 @@ export function createBotManager(deps) {
     indexBots(filtered)
   }
 
-  /** Loads persisted bindings, dispatch history, and counters from plugin storage once. */
+  /** Loads persisted bindings, dispatch history, counters, and per-session routing overrides once. */
   async function loadStorageOnce() {
     if (loadedStorage) return
-    const [savedBindings, savedHistory, savedStats] = await Promise.all([
+    const [savedBindings, savedHistory, savedStats, savedOverrides] = await Promise.all([
       kettu.call('storage.get', STORAGE_KEYS.BINDINGS),
       kettu.call('storage.get', STORAGE_KEYS.HISTORY),
       kettu.call('storage.get', STORAGE_KEYS.STATS),
+      kettu.call('storage.get', STORAGE_KEYS.SESSION_OVERRIDES),
     ])
     if (savedBindings && typeof savedBindings === 'object' && !Array.isArray(savedBindings)) {
       /** @type {Record<string, string>} */
@@ -198,6 +233,24 @@ export function createBotManager(deps) {
         routedCount: typeof s.routedCount === 'number' ? s.routedCount : 0,
         dispatchedCount: typeof s.dispatchedCount === 'number' ? s.dispatchedCount : 0,
         lastSyncAt: typeof s.lastSyncAt === 'number' ? s.lastSyncAt : null,
+      }
+    }
+    if (savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides)) {
+      // Preserve any overrides mutated before storage finished loading
+      const preloaded = { ...sessionRouteOverrides }
+      sessionRouteOverrides = {}
+      sessionOverrideOrder = []
+      for (const [sid, val] of Object.entries(/** @type {Record<string, unknown>} */ (savedOverrides))) {
+        if (sid && (val === 'on' || val === 'off')) {
+          putSessionOverrideInMemory(sid, val)
+          seenUserSessionIds.add(sid)
+        }
+      }
+      for (const [sid, val] of Object.entries(preloaded)) {
+        if (sid && (val === 'on' || val === 'off')) {
+          putSessionOverrideInMemory(sid, val)
+          seenUserSessionIds.add(sid)
+        }
       }
     }
     loadedStorage = true
@@ -1036,6 +1089,9 @@ export function createBotManager(deps) {
         )
         if (res.failed) throw new Error(res.text || `Handoff to @${direct.bot.handle} failed`)
         const resData = res.data && typeof res.data === 'object' ? /** @type {any} */ (res.data) : {}
+        if (typeof resData.botSessionId === 'string' && resData.botSessionId.trim()) {
+          pinNewBotWorkSession(resData.botSessionId.trim(), jobTitle, opts.locale)
+        }
         await recordDispatch({
           role: null,
           bot: direct.bot,
@@ -1112,6 +1168,9 @@ export function createBotManager(deps) {
 
     const handoffData =
       handoffRes.data && typeof handoffRes.data === 'object' ? /** @type {any} */ (handoffRes.data) : {}
+    if (typeof handoffData.botSessionId === 'string' && handoffData.botSessionId.trim()) {
+      pinNewBotWorkSession(handoffData.botSessionId.trim(), jobTitle, opts.locale)
+    }
 
     await recordDispatch({
       role,
@@ -1299,10 +1358,256 @@ export function createBotManager(deps) {
     )
   }
 
+  /**
+   * Resolves effective auto-routing ON/OFF state and mode using Three-Tier Priority:
+   * 1. Per-session override (`sessionRouteOverrides[sessionId]`, `'on' | 'off'`)
+   * 2. Pending New Session draft override (`pendingNewSessionOverride`, when `sessionId` is absent)
+   * 3. Global Plugin Setting (`settings.autoRouteMode`)
+   *
+   * When `enabled` is true and global `settings.autoRouteMode === 'off'`, `effectiveMode` promotes
+   * to `'auto_handoff'` for that session.
+   * @param {string | null | undefined} sessionId
+   * @param {any} [settingsOverride]
+   */
+  function resolveEffectiveRouteConfig(sessionId, settingsOverride) {
+    const settings = settingsOverride || getSettings() || {}
+    const globalMode = String(settings.autoRouteMode || 'auto_handoff')
+    const globalEnabled = globalMode !== 'off'
+    const sid = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null
+    const rawOverride = sid ? sessionRouteOverrides[sid] : pendingNewSessionOverride
+    const override = rawOverride === 'on' || rawOverride === 'off' ? rawOverride : null
+    const enabled = override === 'on' ? true : override === 'off' ? false : globalEnabled
+    const effectiveMode = !enabled
+      ? 'off'
+      : globalMode === 'off'
+        ? 'auto_handoff'
+        : globalMode
+
+    return {
+      sessionId: sid,
+      globalMode,
+      globalEnabled,
+      override,
+      hasOverride: override !== null,
+      enabled,
+      effectiveMode,
+    }
+  }
+
+  /**
+   * Persists a per-session `'on' | 'off'` override (capped to 300 most recent sessions) in storage.
+   * @param {string} sessionId
+   * @param {'on' | 'off' | null} state
+   */
+  async function setSessionRouteOverride(sessionId, state) {
+    await loadStorageOnce()
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+    if (!sid) return resolveEffectiveRouteConfig(null)
+
+    seenUserSessionIds.add(sid)
+    if (state === 'on' || state === 'off') {
+      putSessionOverrideInMemory(sid, state)
+      trackUiPinnedSession(sid)
+    } else {
+      delete sessionRouteOverrides[sid]
+      const idx = sessionOverrideOrder.indexOf(sid)
+      if (idx >= 0) sessionOverrideOrder.splice(idx, 1)
+    }
+    await kettu.call('storage.set', STORAGE_KEYS.SESSION_OVERRIDES, sessionRouteOverrides)
+    return resolveEffectiveRouteConfig(sid)
+  }
+
+  /**
+   * Gets or sets the in-memory `pendingNewSessionOverride` for a New Session draft composer.
+   * @param {'on' | 'off' | null} state
+   */
+  function setPendingNewSessionOverride(state) {
+    pendingNewSessionOverride = state === 'on' || state === 'off' ? state : null
+    return pendingNewSessionOverride
+  }
+
+  function getPendingNewSessionOverride() {
+    return pendingNewSessionOverride
+  }
+
+  /**
+   * Synchronously records a newly seen `origin === 'user'` session in `session.beforeSend`,
+   * transferring `pendingNewSessionOverride` (if set and the session has no override yet)
+   * and firing `storage.set('sessionRouteOverrides', ...)` without blocking the 500ms hook budget.
+   * @param {string} sessionId
+   * @returns {'on' | 'off' | null} The handed-off override applied to this new session, or null.
+   */
+  function consumePendingOverrideForNewSession(sessionId) {
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+    if (!sid) return null
+    if (seenUserSessionIds.has(sid)) return null
+    seenUserSessionIds.add(sid)
+
+    if (
+      (pendingNewSessionOverride === 'on' || pendingNewSessionOverride === 'off') &&
+      !sessionRouteOverrides[sid]
+    ) {
+      const chosen = pendingNewSessionOverride
+      pendingNewSessionOverride = null
+      putSessionOverrideInMemory(sid, chosen)
+      trackUiPinnedSession(sid)
+      void kettu
+        .call('storage.set', STORAGE_KEYS.SESSION_OVERRIDES, sessionRouteOverrides)
+        .catch(() => {})
+      return chosen
+    }
+    return null
+  }
+
+  /**
+   * Tracks user session IDs that have a per-session `ui.setItem('agency-status', ..., { session })`
+   * so `syncUiIndicators()` can re-push their exact badge on global settings/locale/workspace updates.
+   * @param {string} sessionId
+   */
+  function trackUiPinnedSession(sessionId) {
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+    if (!sid) return
+    if (trackedUiSessionIds.has(sid)) trackedUiSessionIds.delete(sid)
+    trackedUiSessionIds.add(sid)
+    while (trackedUiSessionIds.size > MAX_TRACKED_UI_SESSIONS) {
+      const oldest = trackedUiSessionIds.values().next().value
+      if (oldest) trackedUiSessionIds.delete(oldest)
+      else break
+    }
+  }
+
+  /**
+   * Marks an existing user session ID as already seen so it cannot steal `pendingNewSessionOverride`.
+   * @param {string} sessionId
+   */
+  function markUserSessionSeen(sessionId) {
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+    if (sid) seenUserSessionIds.add(sid)
+  }
+
+  /**
+   * Remembers specialist Bot sessions (`bot_work` or non-director `bot_main`)
+   * so global `ui.setItem` calls never overwrite their passive loop-guard badge.
+   * @param {any} session
+   */
+  function rememberPassiveBotSession(session) {
+    const sid = typeof session?.id === 'string' ? session.id.trim() : ''
+    if (!sid) return
+    if (passiveBotSessions.has(sid)) passiveBotSessions.delete(sid)
+    passiveBotSessions.set(sid, {
+      id: sid,
+      origin: session.origin || 'bot_work',
+      title: session.title ?? null,
+    })
+    while (passiveBotSessions.size > MAX_TRACKED_UI_SESSIONS) {
+      const oldest = passiveBotSessions.keys().next().value
+      if (oldest) passiveBotSessions.delete(oldest)
+      else break
+    }
+  }
+
+  /**
+   * Immediately registers and pins a newly spawned `bot_work` session's passive loop-guard statusbar badge.
+   * @param {string} botSessionId
+   * @param {string} [title]
+   * @param {string} [localeOverride]
+   */
+  function pinNewBotWorkSession(botSessionId, title, localeOverride) {
+    const sid = typeof botSessionId === 'string' ? botSessionId.trim() : ''
+    if (!sid) return
+    rememberPassiveBotSession({ id: sid, origin: 'bot_work', title: title ?? null })
+    const zh = String(localeOverride || getLocale() || 'en').toLowerCase().startsWith('zh')
+    void kettu
+      .call(
+        'ui.setItem',
+        'agency-status',
+        {
+          id: 'agency-status-bot',
+          icon: 'user',
+          text: zh ? '专家会话' : 'Specialist Bot',
+          value: zh ? '直连' : 'DIRECT',
+          tone: 'info',
+          detail: zh
+            ? '当前处于专家 Bot 独立会话，自动防循环已生效'
+            : 'Inside specialist Bot session (loop guard active)',
+        },
+        { session: sid },
+      )
+      .catch(() => {})
+  }
+
+  /**
+   * Discovers any currently open passive specialist Bot sessions (`bot_work` & non-director `bot_main`)
+   * from `hostBots` and `sessions.list` so un-scoped `ui.setItem` calls never overwrite unvisited Bot tabs.
+   */
+  async function discoverOpenPassiveBotSessions() {
+    for (const bot of hostBots) {
+      if (
+        bot &&
+        typeof bot.sessionId === 'string' &&
+        bot.sessionId.trim() &&
+        cleanHandle(bot.handle) !== 'ag-director' &&
+        !isDedicatedDirectorSession(bot.sessionId, bot.name)
+      ) {
+        rememberPassiveBotSession({
+          id: bot.sessionId.trim(),
+          origin: 'bot_main',
+          title: bot.name || null,
+        })
+      }
+    }
+    try {
+      const listed = await kettu.call('sessions.list', {
+        origins: ['bot_main', 'bot_work'],
+        limit: 100,
+      })
+      const sessions = Array.isArray(listed?.sessions) ? listed.sessions : []
+      for (const s of sessions) {
+        if (!s || typeof s.id !== 'string' || !s.id.trim()) continue
+        if (
+          s.origin === 'bot_work' ||
+          (s.origin === 'bot_main' && !isDedicatedDirectorSession(s.id, s.title))
+        ) {
+          rememberPassiveBotSession(s)
+        }
+      }
+    } catch {
+      // Optional session scan
+    }
+  }
+
+  /**
+   * Returns active overridden/pinned user session IDs and remembered passive Bot sessions for `syncUiIndicators()`.
+   */
+  function getTrackedStatusbarTargets() {
+    const userSessionIds = new Set([
+      ...Object.keys(sessionRouteOverrides),
+      ...trackedUiSessionIds,
+    ])
+    for (const botSid of passiveBotSessions.keys()) {
+      userSessionIds.delete(botSid)
+    }
+    return {
+      userSessionIds: [...userSessionIds],
+      passiveBotSessions: [...passiveBotSessions.values()],
+      overrides: { ...sessionRouteOverrides },
+    }
+  }
+
   return {
     refreshWorkspace,
     getStateSnapshot,
     isDedicatedDirectorSession,
+    resolveEffectiveRouteConfig,
+    setSessionRouteOverride,
+    setPendingNewSessionOverride,
+    getPendingNewSessionOverride,
+    consumePendingOverrideForNewSession,
+    trackUiPinnedSession,
+    markUserSessionSeen,
+    rememberPassiveBotSession,
+    discoverOpenPassiveBotSessions,
+    getTrackedStatusbarTargets,
     resolveBotForRole,
     provisionRoleBot,
     provisionDirectorBot,

@@ -19,21 +19,29 @@ Aggregates **284 specialist AI roles across 18 divisions** and **4 NEXUS team ru
 - **Rich Native Kettu UI, Commands, `@` Mentions & Agent Tools**
   - **Sidebar Page (`Agency` / `专家团队`)**: Stats dashboard, routing mode banner, interactive 1-click Router & Dispatch form, NEXUS Team Pack installers, 18-division filter bar, 284-specialist directory, and Bot Work Ledger.
   - **Session Side Panel (`Agency Catalog`)**: Grouped 18-division specialist browser beside your active conversation.
-  - **Composer & Message Actions**: 1-click **Match Specialist** button in the composer, **Dispatch to Agency Bot** action on any message or text selection, live Status Bar indicator, and `Cmd/Ctrl+K` global Search source.
+  - **Composer & Message Actions**: 1-click **Match Specialist** button in the composer, **Dispatch to Agency Bot** action on any message or text selection, single-click per-session **Agency Router (`ON / OFF`)** toggle pill in the status bar under the composer, and `Cmd/Ctrl+K` global Search source & toggle action.
   - **Composer `@` Menu**: Type `@ag-` (or search in Chinese/English) to attach any specialist persona and routing brief.
   - **Slash Commands**: `/agency <task>`, `/agency-team <goal>`, `/agency-hire <specialist>`.
   - **Agent Role**: Start any new session as **Agency Director** (`@ag-director`).
 
 ---
 
-## Routing Modes · 自动路由模式 (`Settings`)
+## Two-Tier Routing Control · 全局默认 + 单会话独立开关 (`Settings` + `Statusbar ON/OFF`)
+
+Auto-routing supports **two-tier control** so you can mix specialist Bot dispatch with normal 1-on-1 chat effortlessly across concurrent tabs:
+
+1. **Tier 1 — Global Default (`Settings → autoRouteMode`)**: Sets the workspace-wide default routing behavior for all conversations.
+2. **Tier 2 — Per-Session Bottom Toggle (`专家路由 ON / OFF` / `Agency Router ON / OFF`)**: Click the statusbar pill directly below the message composer (or run **`Toggle Auto-Routing for Current Session (ON/OFF)`** from `Cmd/Ctrl+K` Search / the Agency Command Center) to flip auto-routing **ON** or **OFF** for **that conversation alone**:
+   - Turning a session **OFF** puts it into normal chat mode while keeping explicit `/agency`, `/agency-team`, `/agency-hire`, and `@ag-*` triggers working on demand — without affecting any other open session.
+   - Turning a session **ON** even when global `autoRouteMode` is `off` enables `auto_handoff` specifically for that conversation.
+   - Clicking the **ON / OFF** pill inside a **New Session** draft composer before sending your first message pre-arms the chosen state for that new conversation and automatically resets subsequent new sessions back to your global default.
 
 | Mode (`autoRouteMode`) | Behavior / 行为说明 |
 | --- | --- |
 | `auto_handoff` *(Default)* | Automatically scores user messages and instructs the session agent to hand off the task to the matched Kettu Bot (provisioning `@ag-<slug>` on demand if `autoProvisionBots` is on). |
 | `auto_persona` | Attaches the matched specialist's `ROLE.md` instructions inline so the current session agent adopts the specialist persona directly without opening a separate Bot session. |
 | `suggest_only` | Quietly attaches the top specialist recommendation while letting the current agent answer normally unless asked to hand off. |
-| `off` | Disables automatic pre-send routing; explicit `@ag-*` mentions, `/agency*` slash commands, UI dispatch buttons, and `agency_agents__*` tools remain active. |
+| `off` | Disables automatic pre-send routing by default (unless a specific session is toggled **ON** via its bottom statusbar button); explicit `@ag-*` mentions, `/agency*` slash commands, UI dispatch buttons, and `agency_agents__*` tools remain active. |
 
 ---
 

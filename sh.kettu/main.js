@@ -1448,9 +1448,12 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
     BINDINGS: 'roleBindings',
     HISTORY: 'dispatchHistory',
     STATS: 'routerStats',
+    SESSION_OVERRIDES: 'sessionRouteOverrides',
   }
 
   const MAX_HISTORY_ITEMS = 50
+  const MAX_SESSION_OVERRIDES = 300
+  const MAX_TRACKED_UI_SESSIONS = 120
 
   /**
    * @param {unknown} raw
@@ -1543,7 +1546,38 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
     let dispatchHistory = []
     /** @type {{ routedCount: number, dispatchedCount: number, lastSyncAt: number | null }} */
     let stats = { routedCount: 0, dispatchedCount: 0, lastSyncAt: null }
+    /** @type {Record<string, 'on' | 'off'>} */
+    let sessionRouteOverrides = {}
+    /** @type {string[]} */
+    let sessionOverrideOrder = []
+    /** @type {'on' | 'off' | null} */
+    let pendingNewSessionOverride = null
+    /** @type {Set<string>} */
+    const seenUserSessionIds = new Set()
+    /** @type {Set<string>} */
+    const trackedUiSessionIds = new Set()
+    /** @type {Map<string, { id: string, origin?: string, title?: string | null }>} */
+    const passiveBotSessions = new Map()
     let loadedStorage = false
+
+    /**
+     * Inserts or updates a per-session ON/OFF override in memory, capping to the 300 most recent entries.
+     * @param {string} sessionId
+     * @param {'on' | 'off'} state
+     */
+    function putSessionOverrideInMemory(sessionId, state) {
+      const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+      if (!sid || (state !== 'on' && state !== 'off')) return
+      const existingIdx = sessionOverrideOrder.indexOf(sid)
+      if (existingIdx >= 0) sessionOverrideOrder.splice(existingIdx, 1)
+      delete sessionRouteOverrides[sid]
+      sessionRouteOverrides[sid] = state
+      sessionOverrideOrder.push(sid)
+      while (sessionOverrideOrder.length > MAX_SESSION_OVERRIDES) {
+        const oldest = sessionOverrideOrder.shift()
+        if (oldest) delete sessionRouteOverrides[oldest]
+      }
+    }
 
     /**
      * Rebuilds lookup maps whenever hostBots updates.
@@ -1588,13 +1622,14 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       indexBots(filtered)
     }
 
-    /** Loads persisted bindings, dispatch history, and counters from plugin storage once. */
+    /** Loads persisted bindings, dispatch history, counters, and per-session routing overrides once. */
     async function loadStorageOnce() {
       if (loadedStorage) return
-      const [savedBindings, savedHistory, savedStats] = await Promise.all([
+      const [savedBindings, savedHistory, savedStats, savedOverrides] = await Promise.all([
         kettu.call('storage.get', STORAGE_KEYS.BINDINGS),
         kettu.call('storage.get', STORAGE_KEYS.HISTORY),
         kettu.call('storage.get', STORAGE_KEYS.STATS),
+        kettu.call('storage.get', STORAGE_KEYS.SESSION_OVERRIDES),
       ])
       if (savedBindings && typeof savedBindings === 'object' && !Array.isArray(savedBindings)) {
         /** @type {Record<string, string>} */
@@ -1613,6 +1648,24 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
           routedCount: typeof s.routedCount === 'number' ? s.routedCount : 0,
           dispatchedCount: typeof s.dispatchedCount === 'number' ? s.dispatchedCount : 0,
           lastSyncAt: typeof s.lastSyncAt === 'number' ? s.lastSyncAt : null,
+        }
+      }
+      if (savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides)) {
+        // Preserve any overrides mutated before storage finished loading
+        const preloaded = { ...sessionRouteOverrides }
+        sessionRouteOverrides = {}
+        sessionOverrideOrder = []
+        for (const [sid, val] of Object.entries(/** @type {Record<string, unknown>} */ (savedOverrides))) {
+          if (sid && (val === 'on' || val === 'off')) {
+            putSessionOverrideInMemory(sid, val)
+            seenUserSessionIds.add(sid)
+          }
+        }
+        for (const [sid, val] of Object.entries(preloaded)) {
+          if (sid && (val === 'on' || val === 'off')) {
+            putSessionOverrideInMemory(sid, val)
+            seenUserSessionIds.add(sid)
+          }
         }
       }
       loadedStorage = true
@@ -2451,6 +2504,9 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
           )
           if (res.failed) throw new Error(res.text || `Handoff to @${direct.bot.handle} failed`)
           const resData = res.data && typeof res.data === 'object' ? /** @type {any} */ (res.data) : {}
+          if (typeof resData.botSessionId === 'string' && resData.botSessionId.trim()) {
+            pinNewBotWorkSession(resData.botSessionId.trim(), jobTitle, opts.locale)
+          }
           await recordDispatch({
             role: null,
             bot: direct.bot,
@@ -2527,6 +2583,9 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
 
       const handoffData =
         handoffRes.data && typeof handoffRes.data === 'object' ? /** @type {any} */ (handoffRes.data) : {}
+      if (typeof handoffData.botSessionId === 'string' && handoffData.botSessionId.trim()) {
+        pinNewBotWorkSession(handoffData.botSessionId.trim(), jobTitle, opts.locale)
+      }
 
       await recordDispatch({
         role,
@@ -2714,10 +2773,256 @@ const __botManagerMod = // --- Module: src/bot-manager.mjs ---
       )
     }
 
+    /**
+     * Resolves effective auto-routing ON/OFF state and mode using Three-Tier Priority:
+     * 1. Per-session override (`sessionRouteOverrides[sessionId]`, `'on' | 'off'`)
+     * 2. Pending New Session draft override (`pendingNewSessionOverride`, when `sessionId` is absent)
+     * 3. Global Plugin Setting (`settings.autoRouteMode`)
+     *
+     * When `enabled` is true and global `settings.autoRouteMode === 'off'`, `effectiveMode` promotes
+     * to `'auto_handoff'` for that session.
+     * @param {string | null | undefined} sessionId
+     * @param {any} [settingsOverride]
+     */
+    function resolveEffectiveRouteConfig(sessionId, settingsOverride) {
+      const settings = settingsOverride || getSettings() || {}
+      const globalMode = String(settings.autoRouteMode || 'auto_handoff')
+      const globalEnabled = globalMode !== 'off'
+      const sid = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null
+      const rawOverride = sid ? sessionRouteOverrides[sid] : pendingNewSessionOverride
+      const override = rawOverride === 'on' || rawOverride === 'off' ? rawOverride : null
+      const enabled = override === 'on' ? true : override === 'off' ? false : globalEnabled
+      const effectiveMode = !enabled
+        ? 'off'
+        : globalMode === 'off'
+          ? 'auto_handoff'
+          : globalMode
+
+      return {
+        sessionId: sid,
+        globalMode,
+        globalEnabled,
+        override,
+        hasOverride: override !== null,
+        enabled,
+        effectiveMode,
+      }
+    }
+
+    /**
+     * Persists a per-session `'on' | 'off'` override (capped to 300 most recent sessions) in storage.
+     * @param {string} sessionId
+     * @param {'on' | 'off' | null} state
+     */
+    async function setSessionRouteOverride(sessionId, state) {
+      await loadStorageOnce()
+      const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+      if (!sid) return resolveEffectiveRouteConfig(null)
+
+      seenUserSessionIds.add(sid)
+      if (state === 'on' || state === 'off') {
+        putSessionOverrideInMemory(sid, state)
+        trackUiPinnedSession(sid)
+      } else {
+        delete sessionRouteOverrides[sid]
+        const idx = sessionOverrideOrder.indexOf(sid)
+        if (idx >= 0) sessionOverrideOrder.splice(idx, 1)
+      }
+      await kettu.call('storage.set', STORAGE_KEYS.SESSION_OVERRIDES, sessionRouteOverrides)
+      return resolveEffectiveRouteConfig(sid)
+    }
+
+    /**
+     * Gets or sets the in-memory `pendingNewSessionOverride` for a New Session draft composer.
+     * @param {'on' | 'off' | null} state
+     */
+    function setPendingNewSessionOverride(state) {
+      pendingNewSessionOverride = state === 'on' || state === 'off' ? state : null
+      return pendingNewSessionOverride
+    }
+
+    function getPendingNewSessionOverride() {
+      return pendingNewSessionOverride
+    }
+
+    /**
+     * Synchronously records a newly seen `origin === 'user'` session in `session.beforeSend`,
+     * transferring `pendingNewSessionOverride` (if set and the session has no override yet)
+     * and firing `storage.set('sessionRouteOverrides', ...)` without blocking the 500ms hook budget.
+     * @param {string} sessionId
+     * @returns {'on' | 'off' | null} The handed-off override applied to this new session, or null.
+     */
+    function consumePendingOverrideForNewSession(sessionId) {
+      const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+      if (!sid) return null
+      if (seenUserSessionIds.has(sid)) return null
+      seenUserSessionIds.add(sid)
+
+      if (
+        (pendingNewSessionOverride === 'on' || pendingNewSessionOverride === 'off') &&
+        !sessionRouteOverrides[sid]
+      ) {
+        const chosen = pendingNewSessionOverride
+        pendingNewSessionOverride = null
+        putSessionOverrideInMemory(sid, chosen)
+        trackUiPinnedSession(sid)
+        void kettu
+          .call('storage.set', STORAGE_KEYS.SESSION_OVERRIDES, sessionRouteOverrides)
+          .catch(() => {})
+        return chosen
+      }
+      return null
+    }
+
+    /**
+     * Tracks user session IDs that have a per-session `ui.setItem('agency-status', ..., { session })`
+     * so `syncUiIndicators()` can re-push their exact badge on global settings/locale/workspace updates.
+     * @param {string} sessionId
+     */
+    function trackUiPinnedSession(sessionId) {
+      const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+      if (!sid) return
+      if (trackedUiSessionIds.has(sid)) trackedUiSessionIds.delete(sid)
+      trackedUiSessionIds.add(sid)
+      while (trackedUiSessionIds.size > MAX_TRACKED_UI_SESSIONS) {
+        const oldest = trackedUiSessionIds.values().next().value
+        if (oldest) trackedUiSessionIds.delete(oldest)
+        else break
+      }
+    }
+
+    /**
+     * Marks an existing user session ID as already seen so it cannot steal `pendingNewSessionOverride`.
+     * @param {string} sessionId
+     */
+    function markUserSessionSeen(sessionId) {
+      const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
+      if (sid) seenUserSessionIds.add(sid)
+    }
+
+    /**
+     * Remembers specialist Bot sessions (`bot_work` or non-director `bot_main`)
+     * so global `ui.setItem` calls never overwrite their passive loop-guard badge.
+     * @param {any} session
+     */
+    function rememberPassiveBotSession(session) {
+      const sid = typeof session?.id === 'string' ? session.id.trim() : ''
+      if (!sid) return
+      if (passiveBotSessions.has(sid)) passiveBotSessions.delete(sid)
+      passiveBotSessions.set(sid, {
+        id: sid,
+        origin: session.origin || 'bot_work',
+        title: session.title ?? null,
+      })
+      while (passiveBotSessions.size > MAX_TRACKED_UI_SESSIONS) {
+        const oldest = passiveBotSessions.keys().next().value
+        if (oldest) passiveBotSessions.delete(oldest)
+        else break
+      }
+    }
+
+    /**
+     * Immediately registers and pins a newly spawned `bot_work` session's passive loop-guard statusbar badge.
+     * @param {string} botSessionId
+     * @param {string} [title]
+     * @param {string} [localeOverride]
+     */
+    function pinNewBotWorkSession(botSessionId, title, localeOverride) {
+      const sid = typeof botSessionId === 'string' ? botSessionId.trim() : ''
+      if (!sid) return
+      rememberPassiveBotSession({ id: sid, origin: 'bot_work', title: title ?? null })
+      const zh = String(localeOverride || getLocale() || 'en').toLowerCase().startsWith('zh')
+      void kettu
+        .call(
+          'ui.setItem',
+          'agency-status',
+          {
+            id: 'agency-status-bot',
+            icon: 'user',
+            text: zh ? '专家会话' : 'Specialist Bot',
+            value: zh ? '直连' : 'DIRECT',
+            tone: 'info',
+            detail: zh
+              ? '当前处于专家 Bot 独立会话，自动防循环已生效'
+              : 'Inside specialist Bot session (loop guard active)',
+          },
+          { session: sid },
+        )
+        .catch(() => {})
+    }
+
+    /**
+     * Discovers any currently open passive specialist Bot sessions (`bot_work` & non-director `bot_main`)
+     * from `hostBots` and `sessions.list` so un-scoped `ui.setItem` calls never overwrite unvisited Bot tabs.
+     */
+    async function discoverOpenPassiveBotSessions() {
+      for (const bot of hostBots) {
+        if (
+          bot &&
+          typeof bot.sessionId === 'string' &&
+          bot.sessionId.trim() &&
+          cleanHandle(bot.handle) !== 'ag-director' &&
+          !isDedicatedDirectorSession(bot.sessionId, bot.name)
+        ) {
+          rememberPassiveBotSession({
+            id: bot.sessionId.trim(),
+            origin: 'bot_main',
+            title: bot.name || null,
+          })
+        }
+      }
+      try {
+        const listed = await kettu.call('sessions.list', {
+          origins: ['bot_main', 'bot_work'],
+          limit: 100,
+        })
+        const sessions = Array.isArray(listed?.sessions) ? listed.sessions : []
+        for (const s of sessions) {
+          if (!s || typeof s.id !== 'string' || !s.id.trim()) continue
+          if (
+            s.origin === 'bot_work' ||
+            (s.origin === 'bot_main' && !isDedicatedDirectorSession(s.id, s.title))
+          ) {
+            rememberPassiveBotSession(s)
+          }
+        }
+      } catch {
+        // Optional session scan
+      }
+    }
+
+    /**
+     * Returns active overridden/pinned user session IDs and remembered passive Bot sessions for `syncUiIndicators()`.
+     */
+    function getTrackedStatusbarTargets() {
+      const userSessionIds = new Set([
+        ...Object.keys(sessionRouteOverrides),
+        ...trackedUiSessionIds,
+      ])
+      for (const botSid of passiveBotSessions.keys()) {
+        userSessionIds.delete(botSid)
+      }
+      return {
+        userSessionIds: [...userSessionIds],
+        passiveBotSessions: [...passiveBotSessions.values()],
+        overrides: { ...sessionRouteOverrides },
+      }
+    }
+
     return {
       refreshWorkspace,
       getStateSnapshot,
       isDedicatedDirectorSession,
+      resolveEffectiveRouteConfig,
+      setSessionRouteOverride,
+      setPendingNewSessionOverride,
+      getPendingNewSessionOverride,
+      consumePendingOverrideForNewSession,
+      trackUiPinnedSession,
+      markUserSessionSeen,
+      rememberPassiveBotSession,
+      discoverOpenPassiveBotSessions,
+      getTrackedStatusbarTargets,
       resolveBotForRole,
       provisionRoleBot,
       provisionDirectorBot,
@@ -3292,6 +3597,23 @@ const __viewsMod = // --- Module: src/views.mjs ---
    *   },
    *   botManager: {
    *     getStateSnapshot: () => any,
+   *     isDedicatedDirectorSession: (sessionId?: string | null, sessionTitle?: string | null) => boolean,
+   *     resolveEffectiveRouteConfig: (sessionId?: string | null, settingsOverride?: any) => {
+   *       sessionId: string | null,
+   *       globalMode: string,
+   *       globalEnabled: boolean,
+   *       override: 'on' | 'off' | null,
+   *       hasOverride: boolean,
+   *       enabled: boolean,
+   *       effectiveMode: string,
+   *     },
+   *     setSessionRouteOverride: (sessionId: string, state: 'on' | 'off' | null) => Promise<any>,
+   *     setPendingNewSessionOverride: (state: 'on' | 'off' | null) => 'on' | 'off' | null,
+   *     getPendingNewSessionOverride: () => 'on' | 'off' | null,
+   *     trackUiPinnedSession: (sessionId: string) => void,
+   *     markUserSessionSeen: (sessionId: string) => void,
+   *     rememberPassiveBotSession: (session: any) => void,
+   *     discoverOpenPassiveBotSessions?: () => Promise<void>,
    *     resolveBotForRole: (role: any, settings?: any) => any,
    *     provisionRoleBot: (roleOrId: any, opts?: any) => Promise<any>,
    *     provisionDirectorBot: (opts?: any) => Promise<any>,
@@ -3701,14 +4023,44 @@ const __viewsMod = // --- Module: src/views.mjs ---
       const showAll = req?.params?.showAll === '1'
 
       const modeLabel = formatRouteModeLabel(settings.autoRouteMode, zh)
+      const ctxSession = req?.context?.session || null
+      const ctxSessionId =
+        typeof ctxSession?.id === 'string' && ctxSession.id.trim() ? ctxSession.id.trim() : null
+      const isPassiveCtxBotSession = Boolean(
+        ctxSession &&
+          (ctxSession.origin === 'bot_work' ||
+            (ctxSession.origin === 'bot_main' &&
+              !botManager.isDedicatedDirectorSession(ctxSession.id, ctxSession.title))),
+      )
+      const activeUserSessionId =
+        ctxSessionId && !isPassiveCtxBotSession ? ctxSessionId : null
+      const sessionRouteCfg = activeUserSessionId
+        ? botManager.resolveEffectiveRouteConfig(activeUserSessionId, settings)
+        : null
+      const sessionStateBadge = sessionRouteCfg
+        ? {
+            text: sessionRouteCfg.enabled
+              ? zh
+                ? '当前会话路由: ON'
+                : 'This Session: ON'
+              : zh
+                ? '当前会话路由: OFF'
+                : 'This Session: OFF',
+            tone: /** @type {import('@kettuai/plugin-api').UiTone} */ (
+              sessionRouteCfg.enabled ? 'success' : 'neutral'
+            ),
+          }
+        : null
+
       const projectScope = req?.context?.project?.projectName
         ? `${zh ? '项目' : 'Project'}: ${req.context.project.projectName}`
         : null
       const scope = [
         zh ? `${totalRoles} 专家 · ${totalDivisions} 部门` : `${totalRoles} Specialists · ${totalDivisions} Divisions`,
         modeLabel,
+        ...(sessionStateBadge ? [sessionStateBadge.text] : []),
         ...(projectScope ? [projectScope] : []),
-      ]
+      ].slice(0, 4)
 
       // Existing host Bots affinity summary
       const existingHostBots = (snap.hostBots || []).filter(
@@ -3968,6 +4320,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
               text: clipText(modeLabel, 40, true),
               tone: settings.autoRouteMode === 'off' ? 'neutral' : 'success',
             },
+            ...(sessionStateBadge ? [sessionStateBadge] : []),
             {
               text: clipText(
                 zh
@@ -4017,17 +4370,35 @@ const __viewsMod = // --- Module: src/views.mjs ---
         {
           id: 'hub-routing-notice',
           type: 'notice',
-          tone: settings.autoRouteMode === 'off' ? 'warning' : 'info',
-          title: zh
-            ? `当前自动路由模式：${modeLabel}（置信度阈值 ${settings.minConfidence ?? 35}%）`
-            : `Active Routing Mode: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`,
+          tone: sessionRouteCfg
+            ? sessionRouteCfg.enabled
+              ? 'success'
+              : 'neutral'
+            : settings.autoRouteMode === 'off'
+              ? 'warning'
+              : 'info',
+          title: sessionRouteCfg
+            ? zh
+              ? `当前会话专家路由：${sessionRouteCfg.enabled ? 'ON（已开启）' : 'OFF（已关闭）'} · 全局默认：${modeLabel}（阈值 ${settings.minConfidence ?? 35}%）`
+              : `Current Session Auto-Routing: ${sessionRouteCfg.enabled ? 'ON' : 'OFF'} · Global Default: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`
+            : zh
+              ? `当前自动路由模式：${modeLabel}（置信度阈值 ${settings.minConfidence ?? 35}%）`
+              : `Active Routing Mode: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`,
           text: zh
-            ? `发送消息时将在 5ms 内自动匹配最佳专家并指引转交对应 Bot。${
+            ? `${
+                sessionRouteCfg && !sessionRouteCfg.enabled
+                  ? '当前会话已设为普通对话模式（仍支持 /agency 命令与 @ag-* 显式呼叫）；其他会话不受影响。'
+                  : '发送消息时将在 5ms 内自动匹配最佳专家并指引转交对应 Bot。'
+              }${
                 existingHostBots.length > 0
                   ? `已自动识别宿主现有专家 Bot（${existingHandlesPreview}${existingHostBots.length > 6 ? ' 等' : ''}），优先复用且绝不覆盖其原有配置。`
                   : '缺失的专家角色将在派发时按需自动创建 @ag-* 专属 Bot。'
               }`
-            : `Incoming user prompts are scored in <5ms and routed to the matching specialist Bot. ${
+            : `${
+                sessionRouteCfg && !sessionRouteCfg.enabled
+                  ? 'Auto-routing is currently OFF for this session (normal chat; /agency & @ag-* still route on demand) without affecting other sessions. '
+                  : 'Incoming user prompts are scored in <5ms and routed to the matching specialist Bot. '
+              }${
                 existingHostBots.length > 0
                   ? `Detected ${existingHostBots.length} existing host specialist Bot(s) (${existingHandlesPreview}${existingHostBots.length > 6 ? ', …' : ''}) — automatically linked without altering their configs.`
                   : 'Unprovisioned specialists are materialized on demand as @ag-* Kettu Bots.'
@@ -4043,6 +4414,28 @@ const __viewsMod = // --- Module: src/views.mjs ---
               primary: true,
               open: { view: 'dispatch-form' },
             },
+            ...(sessionRouteCfg
+              ? [
+                  /** @type {import('@kettuai/plugin-api').ViewAction} */ ({
+                    id: 'toggle-session-routing',
+                    label: sessionRouteCfg.enabled
+                      ? zh
+                        ? '关闭当前会话自动路由 (OFF)'
+                        : 'Turn Session Auto-Routing OFF'
+                      : zh
+                        ? '开启当前会话自动路由 (ON)'
+                        : 'Turn Session Auto-Routing ON',
+                    description: sessionRouteCfg.enabled
+                      ? zh
+                        ? '仅关闭当前会话的自动专家派发，不影响其他会话'
+                        : 'Disable automatic specialist routing for this session only'
+                      : zh
+                        ? '仅为当前会话开启自动专家派发，不影响其他会话'
+                        : 'Enable automatic specialist routing for this session only',
+                    icon: sessionRouteCfg.enabled ? 'lock' : 'sparkles',
+                  }),
+                ]
+              : []),
             {
               id: 'open-pane',
               label: zh ? '打开侧边栏专家目录' : 'Open Specialists Side Panel',
@@ -5088,6 +5481,10 @@ const __viewsMod = // --- Module: src/views.mjs ---
         return { notice: clipText(msg, 240, true) }
       }
 
+      if (actionId === 'toggle-session-routing') {
+        return handleToggleSessionRouting(req)
+      }
+
       if (actionId.startsWith('provision-pack:')) {
         const packSlug = actionId.slice('provision-pack:'.length).trim()
         const res = await botManager.provisionPack(packSlug, {
@@ -5271,53 +5668,218 @@ const __viewsMod = // --- Module: src/views.mjs ---
     // ============================================================================
 
     /**
-     * `slot.item` for `agency-status` (`statusbar.item`)
-     * @param {import('@kettuai/plugin-api').SlotItemRequest} req
-     * @returns {import('@kettuai/plugin-api').SlotItem & { refreshSeconds?: number }}
+     * Checks whether a session is an isolated specialist Bot session (`bot_work` or non-director `bot_main`)
+     * where loop protection applies instead of automatic user-message routing.
+     * @param {any} session
+     * @returns {boolean}
      */
-    function renderSlotItem(req) {
-      const zh = isZhLocale(req?.locale)
-      const settings = getSettings() || {}
-      const snap = botManager.getStateSnapshot()
-      const linkedCount = Number(snap.linkedHostBotsCount || 0)
+    function isPassiveSpecialistBotSession(session) {
+      if (!session || typeof session !== 'object') return false
+      if (session.origin === 'bot_work') return true
+      if (
+        session.origin === 'bot_main' &&
+        !botManager.isDedicatedDirectorSession(session.id, session.title)
+      ) {
+        return true
+      }
+      return false
+    }
 
-      const shortModes = zh
-        ? {
-            auto_handoff: '自动派发',
-            auto_persona: '角色注入',
-            suggest_only: '智能推荐',
-            off: '手动',
-          }
-        : {
-            auto_handoff: 'Auto-Handoff',
-            auto_persona: 'Auto-Persona',
-            suggest_only: 'Suggest',
-            off: 'Manual',
-          }
-      const modeShort =
-        shortModes[/** @type {keyof typeof shortModes} */ (settings.autoRouteMode)] ||
-        (zh ? '自动派发' : 'Auto-Handoff')
+    /**
+     * Builds a strictly valid `SlotItem` for `agency-status` (`statusbar.item`) without `open`
+     * so clicking the bottom pill always triggers `slot.run` (`text <= 80`, `value <= 24`, `detail <= 200`).
+     * @param {{
+     *   session?: any,
+     *   sessionId?: string | null,
+     *   settings?: any,
+     *   zh: boolean,
+     * }} opts
+     * @returns {import('@kettuai/plugin-api').SlotItem}
+     */
+    function buildStatusbarSlotItem(opts) {
+      const { session, zh } = opts
+      const settings = opts.settings || getSettings() || {}
+
+      if (isPassiveSpecialistBotSession(session)) {
+        return {
+          id: 'agency-status-bot',
+          icon: 'user',
+          text: zh ? '专家会话' : 'Specialist Bot',
+          value: zh ? '直连' : 'DIRECT',
+          tone: 'info',
+          detail: zh
+            ? '当前处于专家 Bot 独立会话，自动防循环已生效'
+            : 'Inside specialist Bot session (loop guard active)',
+        }
+      }
+
+      const sid =
+        typeof opts.sessionId === 'string' && opts.sessionId.trim()
+          ? opts.sessionId.trim()
+          : typeof session?.id === 'string' && session.id.trim()
+            ? session.id.trim()
+            : null
+
+      const routeCfg = botManager.resolveEffectiveRouteConfig(sid, settings)
+      const minConf = settings.minConfidence ?? 35
+
+      if (routeCfg.enabled) {
+        const modeLabel = formatRouteModeLabel(routeCfg.effectiveMode, zh)
+        return {
+          id: 'toggle-session-route',
+          icon: 'sparkles',
+          text: zh ? '专家路由' : 'Agency Router',
+          value: 'ON',
+          tone: 'success',
+          detail: clipText(
+            zh
+              ? `当前会话自动派发已开启（${modeLabel} · 阈值 ${minConf}%）· 点击切换为 OFF`
+              : `Auto-routing ON for this session (${modeLabel} · ${minConf}%) · Click to turn OFF`,
+            200,
+            true,
+          ),
+        }
+      }
 
       return {
-        id: 'agency-status',
-        text: clipText(`Agency: ${modeShort}`, 76, true),
-        value: clipText(zh ? `${linkedCount} 个 Bot` : `${linkedCount} Bots`, 24, true),
+        id: 'toggle-session-route',
+        icon: 'lock',
+        text: zh ? '专家路由' : 'Agency Router',
+        value: 'OFF',
+        tone: 'neutral',
         detail: clipText(
           zh
-            ? `18 部门 284 位专家 · 已关联 ${linkedCount} 个活跃 Bot（点击打开专家目录）`
-            : `284 specialists across 18 divisions · ${linkedCount} linked host Bots`,
-          190,
+            ? '当前会话已关闭自动派发（普通对话模式，仍支持 /agency 与 @ag-*）· 点击切换为 ON'
+            : 'Auto-routing OFF for this session (normal chat; /agency & @ag-* still work) · Click to turn ON',
+          200,
           true,
         ),
-        tone: settings.autoRouteMode === 'off' ? 'neutral' : 'info',
-        icon: 'sparkles',
-        open: { view: 'catalog-pane' },
-        refreshSeconds: 60,
       }
     }
 
     /**
-     * `slot.run` for `match-specialist` (`composer.action`), `dispatch-message` (`message.action`), and `agency-search`.
+     * Single-click instant ON/OFF toggle for the active session (or New Session draft when `session?.id` is absent),
+     * shared across `slot.run` (`id === 'agency-status'`), `action.run` (`toggle-session-routing`), and `view.action`.
+     * @param {any} req
+     * @returns {Promise<import('@kettuai/plugin-api').SlotRunResult>}
+     */
+    async function handleToggleSessionRouting(req) {
+      const zh = isZhLocale(req?.locale)
+      const settings = getSettings() || {}
+      const session = req?.session || req?.context?.session || null
+
+      if (isPassiveSpecialistBotSession(session)) {
+        if (typeof botManager.rememberPassiveBotSession === 'function') {
+          botManager.rememberPassiveBotSession(session)
+        }
+        return {
+          notice: zh
+            ? '当前处于专家 Bot 独立会话，直连执行且自动防循环已生效，无需递归自动路由。'
+            : 'Specialist Bot sessions run directly with loop protection without recursive auto-routing.',
+        }
+      }
+
+      const sid = typeof session?.id === 'string' && session.id.trim() ? session.id.trim() : ''
+      if (sid) {
+        const current = botManager.resolveEffectiveRouteConfig(sid, settings)
+        const nextEnabled = !current.enabled
+        await botManager.setSessionRouteOverride(sid, nextEnabled ? 'on' : 'off')
+        const nextSlotItem = buildStatusbarSlotItem({
+          session,
+          sessionId: sid,
+          settings,
+          zh,
+        })
+        // Strictly scope ui.setItem to `{ session: sid }` so other open sessions keep their own badge!
+        await kettu.call('ui.setItem', 'agency-status', nextSlotItem, { session: sid })
+        void kettu.call('views.refresh').catch(() => {})
+
+        const notice = nextEnabled
+          ? zh
+            ? '已开启当前会话专家自动路由 (ON)'
+            : 'Turned ON specialist auto-routing for this session'
+          : zh
+            ? '已关闭当前会话专家自动路由 (OFF) — 普通对话模式（仍支持 /agency 与 @ag-*）'
+            : 'Turned OFF auto-routing for this session (normal chat; /agency & @ag-* still work)'
+        return { notice: clipText(notice, 240, true) }
+      }
+
+      // No session.id -> clicked in New Session draft composer before message #1 (or Search with no open session).
+      // 1. Pin all currently open user & Bot sessions first (and mark existing user tabs seen so they never steal
+      //    `pendingNewSessionOverride`), ensuring updating the un-scoped draft item never alters any open tab!
+      const listed = await kettu
+        .call('sessions.list', { origins: ['user', 'bot_main', 'bot_work'], limit: 100 })
+        .catch(() => ({ sessions: [] }))
+      const openSessions = Array.isArray(listed?.sessions) ? listed.sessions : []
+      await Promise.all(
+        openSessions.map(async (/** @type {any} */ s) => {
+          if (!s || typeof s.id !== 'string' || !s.id.trim()) return
+          const existingSid = s.id.trim()
+          const existingItem = buildStatusbarSlotItem({
+            session: s,
+            sessionId: existingSid,
+            settings,
+            zh,
+          })
+          if (isPassiveSpecialistBotSession(s)) {
+            botManager.rememberPassiveBotSession(s)
+          } else {
+            botManager.trackUiPinnedSession(existingSid)
+            if ((s.origin || 'user') === 'user') {
+              botManager.markUserSessionSeen(existingSid)
+            }
+          }
+          await kettu
+            .call('ui.setItem', 'agency-status', existingItem, { session: existingSid })
+            .catch(() => {})
+        }),
+      )
+
+      // 2. Flip pendingNewSessionOverride and update the un-scoped statusbar pill for the New Session draft
+      const currentDraft = botManager.resolveEffectiveRouteConfig(null, settings)
+      const nextEnabled = !currentDraft.enabled
+      botManager.setPendingNewSessionOverride(nextEnabled ? 'on' : 'off')
+      const nextDraftSlotItem = buildStatusbarSlotItem({
+        session: null,
+        sessionId: null,
+        settings,
+        zh,
+      })
+      await kettu.call('ui.setItem', 'agency-status', nextDraftSlotItem)
+      void kettu.call('views.refresh').catch(() => {})
+
+      const draftNotice = nextEnabled
+        ? zh
+          ? '已将新会话初始专家路由设为 ON'
+          : 'Set initial specialist auto-routing for New Session to ON'
+        : zh
+          ? '已将新会话初始专家路由设为 OFF'
+          : 'Set initial specialist auto-routing for New Session to OFF'
+      return { notice: clipText(draftNotice, 240, true) }
+    }
+
+    /**
+     * `slot.item` for `agency-status` (`statusbar.item`)
+     * @param {import('@kettuai/plugin-api').SlotItemRequest} req
+     * @returns {import('@kettuai/plugin-api').SlotItem}
+     */
+    function renderSlotItem(req) {
+      const zh = isZhLocale(req?.locale)
+      const settings = getSettings() || {}
+      if (isPassiveSpecialistBotSession(req?.session)) {
+        botManager.rememberPassiveBotSession(req.session)
+      }
+      return buildStatusbarSlotItem({
+        session: req?.session || null,
+        sessionId: req?.session?.id || null,
+        settings,
+        zh,
+      })
+    }
+
+    /**
+     * `slot.run` for `agency-status` (`statusbar.item`), `match-specialist` (`composer.action`),
+     * `dispatch-message` (`message.action`), and `agency-search`.
      * Only passes `params.role` when `text` contains an explicit `@handle`; otherwise passes only the draft
      * (`text` / `draft`) so `dispatch-form` runs `routeMessage` once and applies `settings.minConfidence`!
      * @param {import('@kettuai/plugin-api').SlotRunRequest} req
@@ -5328,6 +5890,10 @@ const __viewsMod = // --- Module: src/views.mjs ---
       const slotEntryId = String(req?.id || '')
       const text = typeof req?.text === 'string' ? req.text.trim() : ''
       const roles = getRoles() || []
+
+      if (slotEntryId === 'agency-status' || req?.slot === 'statusbar.item') {
+        return handleToggleSessionRouting(req)
+      }
 
       if (slotEntryId === 'match-specialist') {
         if (!text) {
@@ -5534,6 +6100,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
     return {
       renderView,
       handleViewAction,
+      buildStatusbarSlotItem,
       renderSlotItem,
       handleSlotRun,
       handleSlotSearch,
@@ -5585,7 +6152,7 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
    * @returns {{ isExplicit: boolean, explicitHandle: string | null }}
    */
   function detectExplicitAgencyTrigger(text) {
-    const mentionMatch = /(?:^|\s)@(ag-[a-z0-9][a-z0-9_-]{0,28})\b/i.exec(text)
+    const mentionMatch = /(?:^|\s)@(ag-[a-z0-9][a-z0-9_-]{0,32})\b/i.exec(text)
     if (mentionMatch) {
       return { isExplicit: true, explicitHandle: mentionMatch[1].toLowerCase() }
     }
@@ -5857,8 +6424,12 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
       }
     }
 
-    /** Updates sidebar badge, statusbar item, and plugin status line quietly. */
-    async function syncUiIndicators() {
+    /**
+     * Updates sidebar badge, plugin status line, and (when `opts.syncStatusbar === true`)
+     * refreshes global + per-session overridden statusbar pills without clobbering active session overrides.
+     * @param {{ syncStatusbar?: boolean }} [opts]
+     */
+    async function syncUiIndicators(opts = {}) {
       try {
         const snap = botManager.getStateSnapshot()
         const isZh = currentLocale.toLowerCase().startsWith('zh')
@@ -5882,19 +6453,51 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
           ? `284 专家 · ${snap.linkedHostBotsCount} 已关联 Bot · ${modeText}`
           : `284 roles · ${snap.linkedHostBotsCount} linked Bots · ${modeText}`
 
-        await Promise.all([
+        /** @type {Promise<unknown>[]} */
+        const tasks = [
           kettu.call('status.set', statusLine.slice(0, 120)),
-          kettu.call('ui.setBadge', 'agency-hub', snap.linkedHostBotsCount > 0 ? snap.linkedHostBotsCount : null),
-          kettu.call('ui.setItem', 'agency-status', {
-            id: 'agency-status',
-            text: isZh ? `Agency: ${modeText}` : `Agency: ${modeText}`,
-            value: `${snap.linkedHostBotsCount} Bots`,
-            detail: statusLine,
-            icon: 'sparkles',
-            tone: currentSettings.autoRouteMode === 'off' ? 'neutral' : 'info',
-            open: { view: 'catalog-pane' },
-          }),
-        ])
+          kettu.call(
+            'ui.setBadge',
+            'agency-hub',
+            snap.linkedHostBotsCount > 0 ? snap.linkedHostBotsCount : null,
+          ),
+        ]
+
+        if (opts.syncStatusbar) {
+          await botManager.discoverOpenPassiveBotSessions()
+
+          const defaultItem = viewsController.buildStatusbarSlotItem({
+            session: null,
+            sessionId: null,
+            settings: currentSettings,
+            zh: isZh,
+          })
+          tasks.push(kettu.call('ui.setItem', 'agency-status', defaultItem))
+
+          const targets = botManager.getTrackedStatusbarTargets()
+          for (const sid of targets.userSessionIds) {
+            const overrideItem = viewsController.buildStatusbarSlotItem({
+              session: { id: sid, origin: 'user' },
+              sessionId: sid,
+              settings: currentSettings,
+              zh: isZh,
+            })
+            tasks.push(kettu.call('ui.setItem', 'agency-status', overrideItem, { session: sid }))
+          }
+          for (const botSess of targets.passiveBotSessions) {
+            const botItem = viewsController.buildStatusbarSlotItem({
+              session: botSess,
+              sessionId: botSess.id,
+              settings: currentSettings,
+              zh: isZh,
+            })
+            tasks.push(
+              kettu.call('ui.setItem', 'agency-status', botItem, { session: botSess.id }),
+            )
+          }
+        }
+
+        await Promise.all(tasks)
       } catch {
         // Non-fatal UI indicator update
       }
@@ -5943,16 +6546,18 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
     // 1.Top-Level Event & Hook Listeners
     // ============================================================================
 
-    kettu.on('app.locale', ({ locale }) => {
+    kettu.on('app.locale', async ({ locale }) => {
+      await ensureInitialized()
       if (typeof locale === 'string' && locale) {
         currentLocale = locale
-        void syncUiIndicators()
+        await syncUiIndicators({ syncStatusbar: true })
       }
     })
 
     kettu.on('settings.changed', async () => {
+      await ensureInitialized()
       await refreshSettings()
-      await syncUiIndicators()
+      await syncUiIndicators({ syncStatusbar: true })
       await kettu.call('views.refresh').catch(() => {})
     })
 
@@ -5960,7 +6565,7 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
       await ensureInitialized()
       await botManager.refreshWorkspace({ lists })
       if (lists.includes('bots')) {
-        await syncUiIndicators()
+        await syncUiIndicators({ syncStatusbar: true })
         await kettu.call('views.refresh').catch(() => {})
       }
     })
@@ -5993,12 +6598,68 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
         isDirectorChat = true
       }
 
+      const sessionId =
+        typeof payload?.sessionId === 'string' && payload.sessionId.trim()
+          ? payload.sessionId.trim()
+          : typeof payload?.session?.id === 'string' && payload.session.id.trim()
+            ? payload.session.id.trim()
+            : null
+
+      // Transfer pending New Session draft toggle (if any) onto message #1 of a newly created user session
+      if (origin === 'user' && sessionId) {
+        const handedOff = botManager.consumePendingOverrideForNewSession(sessionId)
+        if (handedOff) {
+          const isZh = currentLocale.toLowerCase().startsWith('zh')
+          const itemForThisSession = viewsController.buildStatusbarSlotItem({
+            session: payload?.session || { id: sessionId, origin: 'user' },
+            sessionId,
+            settings: currentSettings,
+            zh: isZh,
+          })
+          const itemForGlobalDefault = viewsController.buildStatusbarSlotItem({
+            session: null,
+            sessionId: null,
+            settings: currentSettings,
+            zh: isZh,
+          })
+          void kettu
+            .call('ui.setItem', 'agency-status', itemForThisSession, { session: sessionId })
+            .catch(() => {})
+          void kettu
+            .call('ui.setItem', 'agency-status', itemForGlobalDefault)
+            .catch(() => {})
+          // Ensure any unvisited passive Bot sessions also stay pinned to DIRECT/直连 after un-scoped reset
+          void botManager
+            .discoverOpenPassiveBotSessions()
+            .then(() => {
+              const zhNow = currentLocale.toLowerCase().startsWith('zh')
+              const { passiveBotSessions } = botManager.getTrackedStatusbarTargets()
+              for (const botSess of passiveBotSessions) {
+                const botItem = viewsController.buildStatusbarSlotItem({
+                  session: botSess,
+                  sessionId: botSess.id,
+                  settings: currentSettings,
+                  zh: zhNow,
+                })
+                void kettu
+                  .call('ui.setItem', 'agency-status', botItem, { session: botSess.id })
+                  .catch(() => {})
+              }
+            })
+            .catch(() => {})
+        }
+      }
+
+      const routeCfg = botManager.resolveEffectiveRouteConfig(sessionId, currentSettings)
       const explicit = detectExplicitAgencyTrigger(trimmed)
-      if (currentSettings.autoRouteMode === 'off' && !explicit.isExplicit) {
+      if (!routeCfg.enabled && !explicit.isExplicit) {
         return undefined
       }
 
       const roles = typeof getRoutingRoles === 'function' ? getRoutingRoles() : getRoles()
+      const routingQuery = explicit.isExplicit
+        ? trimmed.replace(/^\s*\/agency(?:-(?:team|hire|role))?\s+/i, '').trim() || trimmed
+        : trimmed
 
       // Fast explicit @ag-<slug> override
       let routed = null
@@ -6034,7 +6695,7 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
 
       const minConfidence = explicit.isExplicit ? 10 : currentSettings.minConfidence
       if (!routed) {
-        routed = router.routeMessage(trimmed, roles, { minConfidence, topK: 4 })
+        routed = router.routeMessage(routingQuery, roles, { minConfidence, topK: 4 })
       }
 
       if (!routed || (!explicit.isExplicit && routed.isConversationalSkip) || !routed.shouldRoute || !routed.primary) {
@@ -6045,17 +6706,22 @@ const __runtimeMod = // --- Module: src/runtime.mjs ---
         !explicit.explicitHandle &&
         (Boolean(routed.isMultiRole) || /^\s*\/agency-team\b/i.test(trimmed))
       const team = shouldDecomposeTeam
-        ? router.decomposeTeamTask(trimmed, roles, getMeta()?.packs || [], { minConfidence })
+        ? router.decomposeTeamTask(routingQuery, roles, getMeta()?.packs || [], { minConfidence })
         : null
 
       const useZh = hasChinese(trimmed) || currentLocale.toLowerCase().startsWith('zh')
+      const effectiveMode = routeCfg.enabled
+        ? routeCfg.effectiveMode
+        : currentSettings.autoRouteMode === 'off'
+          ? 'auto_handoff'
+          : currentSettings.autoRouteMode
       const effectiveSettings =
-        currentSettings.autoRouteMode === 'off' && explicit.isExplicit
-          ? { ...currentSettings, autoRouteMode: 'auto_handoff' }
+        effectiveMode !== currentSettings.autoRouteMode
+          ? { ...currentSettings, autoRouteMode: effectiveMode }
           : currentSettings
 
       const attachment = buildBeforeSendAttachment({
-        userText: trimmed,
+        userText: routingQuery,
         routed,
         team,
         settings: effectiveSettings,

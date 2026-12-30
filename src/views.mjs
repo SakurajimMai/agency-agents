@@ -554,6 +554,23 @@ function extractContextEnv(req) {
  *   },
  *   botManager: {
  *     getStateSnapshot: () => any,
+ *     isDedicatedDirectorSession: (sessionId?: string | null, sessionTitle?: string | null) => boolean,
+ *     resolveEffectiveRouteConfig: (sessionId?: string | null, settingsOverride?: any) => {
+ *       sessionId: string | null,
+ *       globalMode: string,
+ *       globalEnabled: boolean,
+ *       override: 'on' | 'off' | null,
+ *       hasOverride: boolean,
+ *       enabled: boolean,
+ *       effectiveMode: string,
+ *     },
+ *     setSessionRouteOverride: (sessionId: string, state: 'on' | 'off' | null) => Promise<any>,
+ *     setPendingNewSessionOverride: (state: 'on' | 'off' | null) => 'on' | 'off' | null,
+ *     getPendingNewSessionOverride: () => 'on' | 'off' | null,
+ *     trackUiPinnedSession: (sessionId: string) => void,
+ *     markUserSessionSeen: (sessionId: string) => void,
+ *     rememberPassiveBotSession: (session: any) => void,
+ *     discoverOpenPassiveBotSessions?: () => Promise<void>,
  *     resolveBotForRole: (role: any, settings?: any) => any,
  *     provisionRoleBot: (roleOrId: any, opts?: any) => Promise<any>,
  *     provisionDirectorBot: (opts?: any) => Promise<any>,
@@ -962,14 +979,44 @@ export function createViewsController(deps) {
     const showAll = req?.params?.showAll === '1'
 
     const modeLabel = formatRouteModeLabel(settings.autoRouteMode, zh)
+    const ctxSession = req?.context?.session || null
+    const ctxSessionId =
+      typeof ctxSession?.id === 'string' && ctxSession.id.trim() ? ctxSession.id.trim() : null
+    const isPassiveCtxBotSession = Boolean(
+      ctxSession &&
+        (ctxSession.origin === 'bot_work' ||
+          (ctxSession.origin === 'bot_main' &&
+            !botManager.isDedicatedDirectorSession(ctxSession.id, ctxSession.title))),
+    )
+    const activeUserSessionId =
+      ctxSessionId && !isPassiveCtxBotSession ? ctxSessionId : null
+    const sessionRouteCfg = activeUserSessionId
+      ? botManager.resolveEffectiveRouteConfig(activeUserSessionId, settings)
+      : null
+    const sessionStateBadge = sessionRouteCfg
+      ? {
+          text: sessionRouteCfg.enabled
+            ? zh
+              ? '当前会话路由: ON'
+              : 'This Session: ON'
+            : zh
+              ? '当前会话路由: OFF'
+              : 'This Session: OFF',
+          tone: /** @type {import('@kettuai/plugin-api').UiTone} */ (
+            sessionRouteCfg.enabled ? 'success' : 'neutral'
+          ),
+        }
+      : null
+
     const projectScope = req?.context?.project?.projectName
       ? `${zh ? '项目' : 'Project'}: ${req.context.project.projectName}`
       : null
     const scope = [
       zh ? `${totalRoles} 专家 · ${totalDivisions} 部门` : `${totalRoles} Specialists · ${totalDivisions} Divisions`,
       modeLabel,
+      ...(sessionStateBadge ? [sessionStateBadge.text] : []),
       ...(projectScope ? [projectScope] : []),
-    ]
+    ].slice(0, 4)
 
     // Existing host Bots affinity summary
     const existingHostBots = (snap.hostBots || []).filter(
@@ -1227,6 +1274,7 @@ export function createViewsController(deps) {
             text: clipText(modeLabel, 40, true),
             tone: settings.autoRouteMode === 'off' ? 'neutral' : 'success',
           },
+          ...(sessionStateBadge ? [sessionStateBadge] : []),
           {
             text: clipText(
               zh
@@ -1276,17 +1324,35 @@ export function createViewsController(deps) {
       {
         id: 'hub-routing-notice',
         type: 'notice',
-        tone: settings.autoRouteMode === 'off' ? 'warning' : 'info',
-        title: zh
-          ? `当前自动路由模式：${modeLabel}（置信度阈值 ${settings.minConfidence ?? 35}%）`
-          : `Active Routing Mode: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`,
+        tone: sessionRouteCfg
+          ? sessionRouteCfg.enabled
+            ? 'success'
+            : 'neutral'
+          : settings.autoRouteMode === 'off'
+            ? 'warning'
+            : 'info',
+        title: sessionRouteCfg
+          ? zh
+            ? `当前会话专家路由：${sessionRouteCfg.enabled ? 'ON（已开启）' : 'OFF（已关闭）'} · 全局默认：${modeLabel}（阈值 ${settings.minConfidence ?? 35}%）`
+            : `Current Session Auto-Routing: ${sessionRouteCfg.enabled ? 'ON' : 'OFF'} · Global Default: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`
+          : zh
+            ? `当前自动路由模式：${modeLabel}（置信度阈值 ${settings.minConfidence ?? 35}%）`
+            : `Active Routing Mode: ${modeLabel} (Threshold ${settings.minConfidence ?? 35}%)`,
         text: zh
-          ? `发送消息时将在 5ms 内自动匹配最佳专家并指引转交对应 Bot。${
+          ? `${
+              sessionRouteCfg && !sessionRouteCfg.enabled
+                ? '当前会话已设为普通对话模式（仍支持 /agency 命令与 @ag-* 显式呼叫）；其他会话不受影响。'
+                : '发送消息时将在 5ms 内自动匹配最佳专家并指引转交对应 Bot。'
+            }${
               existingHostBots.length > 0
                 ? `已自动识别宿主现有专家 Bot（${existingHandlesPreview}${existingHostBots.length > 6 ? ' 等' : ''}），优先复用且绝不覆盖其原有配置。`
                 : '缺失的专家角色将在派发时按需自动创建 @ag-* 专属 Bot。'
             }`
-          : `Incoming user prompts are scored in <5ms and routed to the matching specialist Bot. ${
+          : `${
+              sessionRouteCfg && !sessionRouteCfg.enabled
+                ? 'Auto-routing is currently OFF for this session (normal chat; /agency & @ag-* still route on demand) without affecting other sessions. '
+                : 'Incoming user prompts are scored in <5ms and routed to the matching specialist Bot. '
+            }${
               existingHostBots.length > 0
                 ? `Detected ${existingHostBots.length} existing host specialist Bot(s) (${existingHandlesPreview}${existingHostBots.length > 6 ? ', …' : ''}) — automatically linked without altering their configs.`
                 : 'Unprovisioned specialists are materialized on demand as @ag-* Kettu Bots.'
@@ -1302,6 +1368,28 @@ export function createViewsController(deps) {
             primary: true,
             open: { view: 'dispatch-form' },
           },
+          ...(sessionRouteCfg
+            ? [
+                /** @type {import('@kettuai/plugin-api').ViewAction} */ ({
+                  id: 'toggle-session-routing',
+                  label: sessionRouteCfg.enabled
+                    ? zh
+                      ? '关闭当前会话自动路由 (OFF)'
+                      : 'Turn Session Auto-Routing OFF'
+                    : zh
+                      ? '开启当前会话自动路由 (ON)'
+                      : 'Turn Session Auto-Routing ON',
+                  description: sessionRouteCfg.enabled
+                    ? zh
+                      ? '仅关闭当前会话的自动专家派发，不影响其他会话'
+                      : 'Disable automatic specialist routing for this session only'
+                    : zh
+                      ? '仅为当前会话开启自动专家派发，不影响其他会话'
+                      : 'Enable automatic specialist routing for this session only',
+                  icon: sessionRouteCfg.enabled ? 'lock' : 'sparkles',
+                }),
+              ]
+            : []),
           {
             id: 'open-pane',
             label: zh ? '打开侧边栏专家目录' : 'Open Specialists Side Panel',
@@ -2344,6 +2432,10 @@ export function createViewsController(deps) {
       return { notice: clipText(msg, 240, true) }
     }
 
+    if (actionId === 'toggle-session-routing') {
+      return handleToggleSessionRouting(req)
+    }
+
     if (actionId.startsWith('provision-pack:')) {
       const packSlug = actionId.slice('provision-pack:'.length).trim()
       const res = await botManager.provisionPack(packSlug, {
@@ -2527,53 +2619,218 @@ export function createViewsController(deps) {
   // ============================================================================
 
   /**
-   * `slot.item` for `agency-status` (`statusbar.item`)
-   * @param {import('@kettuai/plugin-api').SlotItemRequest} req
-   * @returns {import('@kettuai/plugin-api').SlotItem & { refreshSeconds?: number }}
+   * Checks whether a session is an isolated specialist Bot session (`bot_work` or non-director `bot_main`)
+   * where loop protection applies instead of automatic user-message routing.
+   * @param {any} session
+   * @returns {boolean}
    */
-  function renderSlotItem(req) {
-    const zh = isZhLocale(req?.locale)
-    const settings = getSettings() || {}
-    const snap = botManager.getStateSnapshot()
-    const linkedCount = Number(snap.linkedHostBotsCount || 0)
+  function isPassiveSpecialistBotSession(session) {
+    if (!session || typeof session !== 'object') return false
+    if (session.origin === 'bot_work') return true
+    if (
+      session.origin === 'bot_main' &&
+      !botManager.isDedicatedDirectorSession(session.id, session.title)
+    ) {
+      return true
+    }
+    return false
+  }
 
-    const shortModes = zh
-      ? {
-          auto_handoff: '自动派发',
-          auto_persona: '角色注入',
-          suggest_only: '智能推荐',
-          off: '手动',
-        }
-      : {
-          auto_handoff: 'Auto-Handoff',
-          auto_persona: 'Auto-Persona',
-          suggest_only: 'Suggest',
-          off: 'Manual',
-        }
-    const modeShort =
-      shortModes[/** @type {keyof typeof shortModes} */ (settings.autoRouteMode)] ||
-      (zh ? '自动派发' : 'Auto-Handoff')
+  /**
+   * Builds a strictly valid `SlotItem` for `agency-status` (`statusbar.item`) without `open`
+   * so clicking the bottom pill always triggers `slot.run` (`text <= 80`, `value <= 24`, `detail <= 200`).
+   * @param {{
+   *   session?: any,
+   *   sessionId?: string | null,
+   *   settings?: any,
+   *   zh: boolean,
+   * }} opts
+   * @returns {import('@kettuai/plugin-api').SlotItem}
+   */
+  function buildStatusbarSlotItem(opts) {
+    const { session, zh } = opts
+    const settings = opts.settings || getSettings() || {}
+
+    if (isPassiveSpecialistBotSession(session)) {
+      return {
+        id: 'agency-status-bot',
+        icon: 'user',
+        text: zh ? '专家会话' : 'Specialist Bot',
+        value: zh ? '直连' : 'DIRECT',
+        tone: 'info',
+        detail: zh
+          ? '当前处于专家 Bot 独立会话，自动防循环已生效'
+          : 'Inside specialist Bot session (loop guard active)',
+      }
+    }
+
+    const sid =
+      typeof opts.sessionId === 'string' && opts.sessionId.trim()
+        ? opts.sessionId.trim()
+        : typeof session?.id === 'string' && session.id.trim()
+          ? session.id.trim()
+          : null
+
+    const routeCfg = botManager.resolveEffectiveRouteConfig(sid, settings)
+    const minConf = settings.minConfidence ?? 35
+
+    if (routeCfg.enabled) {
+      const modeLabel = formatRouteModeLabel(routeCfg.effectiveMode, zh)
+      return {
+        id: 'toggle-session-route',
+        icon: 'sparkles',
+        text: zh ? '专家路由' : 'Agency Router',
+        value: 'ON',
+        tone: 'success',
+        detail: clipText(
+          zh
+            ? `当前会话自动派发已开启（${modeLabel} · 阈值 ${minConf}%）· 点击切换为 OFF`
+            : `Auto-routing ON for this session (${modeLabel} · ${minConf}%) · Click to turn OFF`,
+          200,
+          true,
+        ),
+      }
+    }
 
     return {
-      id: 'agency-status',
-      text: clipText(`Agency: ${modeShort}`, 76, true),
-      value: clipText(zh ? `${linkedCount} 个 Bot` : `${linkedCount} Bots`, 24, true),
+      id: 'toggle-session-route',
+      icon: 'lock',
+      text: zh ? '专家路由' : 'Agency Router',
+      value: 'OFF',
+      tone: 'neutral',
       detail: clipText(
         zh
-          ? `18 部门 284 位专家 · 已关联 ${linkedCount} 个活跃 Bot（点击打开专家目录）`
-          : `284 specialists across 18 divisions · ${linkedCount} linked host Bots`,
-        190,
+          ? '当前会话已关闭自动派发（普通对话模式，仍支持 /agency 与 @ag-*）· 点击切换为 ON'
+          : 'Auto-routing OFF for this session (normal chat; /agency & @ag-* still work) · Click to turn ON',
+        200,
         true,
       ),
-      tone: settings.autoRouteMode === 'off' ? 'neutral' : 'info',
-      icon: 'sparkles',
-      open: { view: 'catalog-pane' },
-      refreshSeconds: 60,
     }
   }
 
   /**
-   * `slot.run` for `match-specialist` (`composer.action`), `dispatch-message` (`message.action`), and `agency-search`.
+   * Single-click instant ON/OFF toggle for the active session (or New Session draft when `session?.id` is absent),
+   * shared across `slot.run` (`id === 'agency-status'`), `action.run` (`toggle-session-routing`), and `view.action`.
+   * @param {any} req
+   * @returns {Promise<import('@kettuai/plugin-api').SlotRunResult>}
+   */
+  async function handleToggleSessionRouting(req) {
+    const zh = isZhLocale(req?.locale)
+    const settings = getSettings() || {}
+    const session = req?.session || req?.context?.session || null
+
+    if (isPassiveSpecialistBotSession(session)) {
+      if (typeof botManager.rememberPassiveBotSession === 'function') {
+        botManager.rememberPassiveBotSession(session)
+      }
+      return {
+        notice: zh
+          ? '当前处于专家 Bot 独立会话，直连执行且自动防循环已生效，无需递归自动路由。'
+          : 'Specialist Bot sessions run directly with loop protection without recursive auto-routing.',
+      }
+    }
+
+    const sid = typeof session?.id === 'string' && session.id.trim() ? session.id.trim() : ''
+    if (sid) {
+      const current = botManager.resolveEffectiveRouteConfig(sid, settings)
+      const nextEnabled = !current.enabled
+      await botManager.setSessionRouteOverride(sid, nextEnabled ? 'on' : 'off')
+      const nextSlotItem = buildStatusbarSlotItem({
+        session,
+        sessionId: sid,
+        settings,
+        zh,
+      })
+      // Strictly scope ui.setItem to `{ session: sid }` so other open sessions keep their own badge!
+      await kettu.call('ui.setItem', 'agency-status', nextSlotItem, { session: sid })
+      void kettu.call('views.refresh').catch(() => {})
+
+      const notice = nextEnabled
+        ? zh
+          ? '已开启当前会话专家自动路由 (ON)'
+          : 'Turned ON specialist auto-routing for this session'
+        : zh
+          ? '已关闭当前会话专家自动路由 (OFF) — 普通对话模式（仍支持 /agency 与 @ag-*）'
+          : 'Turned OFF auto-routing for this session (normal chat; /agency & @ag-* still work)'
+      return { notice: clipText(notice, 240, true) }
+    }
+
+    // No session.id -> clicked in New Session draft composer before message #1 (or Search with no open session).
+    // 1. Pin all currently open user & Bot sessions first (and mark existing user tabs seen so they never steal
+    //    `pendingNewSessionOverride`), ensuring updating the un-scoped draft item never alters any open tab!
+    const listed = await kettu
+      .call('sessions.list', { origins: ['user', 'bot_main', 'bot_work'], limit: 100 })
+      .catch(() => ({ sessions: [] }))
+    const openSessions = Array.isArray(listed?.sessions) ? listed.sessions : []
+    await Promise.all(
+      openSessions.map(async (/** @type {any} */ s) => {
+        if (!s || typeof s.id !== 'string' || !s.id.trim()) return
+        const existingSid = s.id.trim()
+        const existingItem = buildStatusbarSlotItem({
+          session: s,
+          sessionId: existingSid,
+          settings,
+          zh,
+        })
+        if (isPassiveSpecialistBotSession(s)) {
+          botManager.rememberPassiveBotSession(s)
+        } else {
+          botManager.trackUiPinnedSession(existingSid)
+          if ((s.origin || 'user') === 'user') {
+            botManager.markUserSessionSeen(existingSid)
+          }
+        }
+        await kettu
+          .call('ui.setItem', 'agency-status', existingItem, { session: existingSid })
+          .catch(() => {})
+      }),
+    )
+
+    // 2. Flip pendingNewSessionOverride and update the un-scoped statusbar pill for the New Session draft
+    const currentDraft = botManager.resolveEffectiveRouteConfig(null, settings)
+    const nextEnabled = !currentDraft.enabled
+    botManager.setPendingNewSessionOverride(nextEnabled ? 'on' : 'off')
+    const nextDraftSlotItem = buildStatusbarSlotItem({
+      session: null,
+      sessionId: null,
+      settings,
+      zh,
+    })
+    await kettu.call('ui.setItem', 'agency-status', nextDraftSlotItem)
+    void kettu.call('views.refresh').catch(() => {})
+
+    const draftNotice = nextEnabled
+      ? zh
+        ? '已将新会话初始专家路由设为 ON'
+        : 'Set initial specialist auto-routing for New Session to ON'
+      : zh
+        ? '已将新会话初始专家路由设为 OFF'
+        : 'Set initial specialist auto-routing for New Session to OFF'
+    return { notice: clipText(draftNotice, 240, true) }
+  }
+
+  /**
+   * `slot.item` for `agency-status` (`statusbar.item`)
+   * @param {import('@kettuai/plugin-api').SlotItemRequest} req
+   * @returns {import('@kettuai/plugin-api').SlotItem}
+   */
+  function renderSlotItem(req) {
+    const zh = isZhLocale(req?.locale)
+    const settings = getSettings() || {}
+    if (isPassiveSpecialistBotSession(req?.session)) {
+      botManager.rememberPassiveBotSession(req.session)
+    }
+    return buildStatusbarSlotItem({
+      session: req?.session || null,
+      sessionId: req?.session?.id || null,
+      settings,
+      zh,
+    })
+  }
+
+  /**
+   * `slot.run` for `agency-status` (`statusbar.item`), `match-specialist` (`composer.action`),
+   * `dispatch-message` (`message.action`), and `agency-search`.
    * Only passes `params.role` when `text` contains an explicit `@handle`; otherwise passes only the draft
    * (`text` / `draft`) so `dispatch-form` runs `routeMessage` once and applies `settings.minConfidence`!
    * @param {import('@kettuai/plugin-api').SlotRunRequest} req
@@ -2584,6 +2841,10 @@ export function createViewsController(deps) {
     const slotEntryId = String(req?.id || '')
     const text = typeof req?.text === 'string' ? req.text.trim() : ''
     const roles = getRoles() || []
+
+    if (slotEntryId === 'agency-status' || req?.slot === 'statusbar.item') {
+      return handleToggleSessionRouting(req)
+    }
 
     if (slotEntryId === 'match-specialist') {
       if (!text) {
@@ -2790,6 +3051,7 @@ export function createViewsController(deps) {
   return {
     renderView,
     handleViewAction,
+    buildStatusbarSlotItem,
     renderSlotItem,
     handleSlotRun,
     handleSlotSearch,

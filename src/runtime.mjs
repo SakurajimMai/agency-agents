@@ -35,7 +35,7 @@ function hasChinese(text) {
  * @returns {{ isExplicit: boolean, explicitHandle: string | null }}
  */
 function detectExplicitAgencyTrigger(text) {
-  const mentionMatch = /(?:^|\s)@(ag-[a-z0-9][a-z0-9_-]{0,28})\b/i.exec(text)
+  const mentionMatch = /(?:^|\s)@(ag-[a-z0-9][a-z0-9_-]{0,32})\b/i.exec(text)
   if (mentionMatch) {
     return { isExplicit: true, explicitHandle: mentionMatch[1].toLowerCase() }
   }
@@ -307,8 +307,12 @@ export function registerPluginRuntime(env) {
     }
   }
 
-  /** Updates sidebar badge, statusbar item, and plugin status line quietly. */
-  async function syncUiIndicators() {
+  /**
+   * Updates sidebar badge, plugin status line, and (when `opts.syncStatusbar === true`)
+   * refreshes global + per-session overridden statusbar pills without clobbering active session overrides.
+   * @param {{ syncStatusbar?: boolean }} [opts]
+   */
+  async function syncUiIndicators(opts = {}) {
     try {
       const snap = botManager.getStateSnapshot()
       const isZh = currentLocale.toLowerCase().startsWith('zh')
@@ -332,19 +336,51 @@ export function registerPluginRuntime(env) {
         ? `284 专家 · ${snap.linkedHostBotsCount} 已关联 Bot · ${modeText}`
         : `284 roles · ${snap.linkedHostBotsCount} linked Bots · ${modeText}`
 
-      await Promise.all([
+      /** @type {Promise<unknown>[]} */
+      const tasks = [
         kettu.call('status.set', statusLine.slice(0, 120)),
-        kettu.call('ui.setBadge', 'agency-hub', snap.linkedHostBotsCount > 0 ? snap.linkedHostBotsCount : null),
-        kettu.call('ui.setItem', 'agency-status', {
-          id: 'agency-status',
-          text: isZh ? `Agency: ${modeText}` : `Agency: ${modeText}`,
-          value: `${snap.linkedHostBotsCount} Bots`,
-          detail: statusLine,
-          icon: 'sparkles',
-          tone: currentSettings.autoRouteMode === 'off' ? 'neutral' : 'info',
-          open: { view: 'catalog-pane' },
-        }),
-      ])
+        kettu.call(
+          'ui.setBadge',
+          'agency-hub',
+          snap.linkedHostBotsCount > 0 ? snap.linkedHostBotsCount : null,
+        ),
+      ]
+
+      if (opts.syncStatusbar) {
+        await botManager.discoverOpenPassiveBotSessions()
+
+        const defaultItem = viewsController.buildStatusbarSlotItem({
+          session: null,
+          sessionId: null,
+          settings: currentSettings,
+          zh: isZh,
+        })
+        tasks.push(kettu.call('ui.setItem', 'agency-status', defaultItem))
+
+        const targets = botManager.getTrackedStatusbarTargets()
+        for (const sid of targets.userSessionIds) {
+          const overrideItem = viewsController.buildStatusbarSlotItem({
+            session: { id: sid, origin: 'user' },
+            sessionId: sid,
+            settings: currentSettings,
+            zh: isZh,
+          })
+          tasks.push(kettu.call('ui.setItem', 'agency-status', overrideItem, { session: sid }))
+        }
+        for (const botSess of targets.passiveBotSessions) {
+          const botItem = viewsController.buildStatusbarSlotItem({
+            session: botSess,
+            sessionId: botSess.id,
+            settings: currentSettings,
+            zh: isZh,
+          })
+          tasks.push(
+            kettu.call('ui.setItem', 'agency-status', botItem, { session: botSess.id }),
+          )
+        }
+      }
+
+      await Promise.all(tasks)
     } catch {
       // Non-fatal UI indicator update
     }
@@ -393,16 +429,18 @@ export function registerPluginRuntime(env) {
   // 1.Top-Level Event & Hook Listeners
   // ============================================================================
 
-  kettu.on('app.locale', ({ locale }) => {
+  kettu.on('app.locale', async ({ locale }) => {
+    await ensureInitialized()
     if (typeof locale === 'string' && locale) {
       currentLocale = locale
-      void syncUiIndicators()
+      await syncUiIndicators({ syncStatusbar: true })
     }
   })
 
   kettu.on('settings.changed', async () => {
+    await ensureInitialized()
     await refreshSettings()
-    await syncUiIndicators()
+    await syncUiIndicators({ syncStatusbar: true })
     await kettu.call('views.refresh').catch(() => {})
   })
 
@@ -410,7 +448,7 @@ export function registerPluginRuntime(env) {
     await ensureInitialized()
     await botManager.refreshWorkspace({ lists })
     if (lists.includes('bots')) {
-      await syncUiIndicators()
+      await syncUiIndicators({ syncStatusbar: true })
       await kettu.call('views.refresh').catch(() => {})
     }
   })
@@ -443,12 +481,68 @@ export function registerPluginRuntime(env) {
       isDirectorChat = true
     }
 
+    const sessionId =
+      typeof payload?.sessionId === 'string' && payload.sessionId.trim()
+        ? payload.sessionId.trim()
+        : typeof payload?.session?.id === 'string' && payload.session.id.trim()
+          ? payload.session.id.trim()
+          : null
+
+    // Transfer pending New Session draft toggle (if any) onto message #1 of a newly created user session
+    if (origin === 'user' && sessionId) {
+      const handedOff = botManager.consumePendingOverrideForNewSession(sessionId)
+      if (handedOff) {
+        const isZh = currentLocale.toLowerCase().startsWith('zh')
+        const itemForThisSession = viewsController.buildStatusbarSlotItem({
+          session: payload?.session || { id: sessionId, origin: 'user' },
+          sessionId,
+          settings: currentSettings,
+          zh: isZh,
+        })
+        const itemForGlobalDefault = viewsController.buildStatusbarSlotItem({
+          session: null,
+          sessionId: null,
+          settings: currentSettings,
+          zh: isZh,
+        })
+        void kettu
+          .call('ui.setItem', 'agency-status', itemForThisSession, { session: sessionId })
+          .catch(() => {})
+        void kettu
+          .call('ui.setItem', 'agency-status', itemForGlobalDefault)
+          .catch(() => {})
+        // Ensure any unvisited passive Bot sessions also stay pinned to DIRECT/直连 after un-scoped reset
+        void botManager
+          .discoverOpenPassiveBotSessions()
+          .then(() => {
+            const zhNow = currentLocale.toLowerCase().startsWith('zh')
+            const { passiveBotSessions } = botManager.getTrackedStatusbarTargets()
+            for (const botSess of passiveBotSessions) {
+              const botItem = viewsController.buildStatusbarSlotItem({
+                session: botSess,
+                sessionId: botSess.id,
+                settings: currentSettings,
+                zh: zhNow,
+              })
+              void kettu
+                .call('ui.setItem', 'agency-status', botItem, { session: botSess.id })
+                .catch(() => {})
+            }
+          })
+          .catch(() => {})
+      }
+    }
+
+    const routeCfg = botManager.resolveEffectiveRouteConfig(sessionId, currentSettings)
     const explicit = detectExplicitAgencyTrigger(trimmed)
-    if (currentSettings.autoRouteMode === 'off' && !explicit.isExplicit) {
+    if (!routeCfg.enabled && !explicit.isExplicit) {
       return undefined
     }
 
     const roles = typeof getRoutingRoles === 'function' ? getRoutingRoles() : getRoles()
+    const routingQuery = explicit.isExplicit
+      ? trimmed.replace(/^\s*\/agency(?:-(?:team|hire|role))?\s+/i, '').trim() || trimmed
+      : trimmed
 
     // Fast explicit @ag-<slug> override
     let routed = null
@@ -484,7 +578,7 @@ export function registerPluginRuntime(env) {
 
     const minConfidence = explicit.isExplicit ? 10 : currentSettings.minConfidence
     if (!routed) {
-      routed = router.routeMessage(trimmed, roles, { minConfidence, topK: 4 })
+      routed = router.routeMessage(routingQuery, roles, { minConfidence, topK: 4 })
     }
 
     if (!routed || (!explicit.isExplicit && routed.isConversationalSkip) || !routed.shouldRoute || !routed.primary) {
@@ -495,17 +589,22 @@ export function registerPluginRuntime(env) {
       !explicit.explicitHandle &&
       (Boolean(routed.isMultiRole) || /^\s*\/agency-team\b/i.test(trimmed))
     const team = shouldDecomposeTeam
-      ? router.decomposeTeamTask(trimmed, roles, getMeta()?.packs || [], { minConfidence })
+      ? router.decomposeTeamTask(routingQuery, roles, getMeta()?.packs || [], { minConfidence })
       : null
 
     const useZh = hasChinese(trimmed) || currentLocale.toLowerCase().startsWith('zh')
+    const effectiveMode = routeCfg.enabled
+      ? routeCfg.effectiveMode
+      : currentSettings.autoRouteMode === 'off'
+        ? 'auto_handoff'
+        : currentSettings.autoRouteMode
     const effectiveSettings =
-      currentSettings.autoRouteMode === 'off' && explicit.isExplicit
-        ? { ...currentSettings, autoRouteMode: 'auto_handoff' }
+      effectiveMode !== currentSettings.autoRouteMode
+        ? { ...currentSettings, autoRouteMode: effectiveMode }
         : currentSettings
 
     const attachment = buildBeforeSendAttachment({
-      userText: trimmed,
+      userText: routingQuery,
       routed,
       team,
       settings: effectiveSettings,
