@@ -1,4 +1,4 @@
-# Agency Agents 架构设计与维护者指南 (`ARCHITECTURE.md` · `v0.1.1`)
+# Agency Agents 架构设计与维护者指南 (`ARCHITECTURE.md` · `v0.1.2`)
 
 本文档面向插件贡献者与维护者，详细说明 **Agency Agents (`agency-agents`)** 的目录结构、QuickJS 沙箱三级懒加载打包机制、双语毫秒级路由引擎、Bot 生命周期与单会话隔离设计、上游角色库同步流水线以及测试与发布门禁。
 
@@ -97,7 +97,7 @@ flowchart LR
    - 仅当调用 `provision_bot`、`get_role(includePrompt: true)`、`mention.content`、查看 `role-detail` 视图或启用 `auto_persona` 模式时，才首次通过 `parseRolePromptsBundle(ROLE_PROMPTS_BUNDLE)` 切分按 `\n===AGENCY_ROLE:<id>===\n` 分隔的多行 Markdown 文本（`< 2 ms`）。
 4. **无损单副本往返校验与 Tier-2 静态扫描友好可读示例 (`scripts/catalog-loader.mjs`)**：
    - 为避免同时在仓库内存储两份 `~4.5 MB` 目录导致逼近 Marketplace `10 MB` 包体积上限，`sh.kettu/main.js` 内带边界标记的多行嵌入块本身即为唯一权威角色数据源。
-   - `sanitizePromptExamplesForTier2Scanner()` 在不使用任何 `\u00xx` 混淆转义的前提下，将专家 `ROLE.md` 说明性代码块中的 `eval(`、`WebAssembly.`、`process.env`、`require(`、`node:*` 等片段幂等改写为 `safeEvalExpr(`、`WasmRuntime.`、`appProcess.env`、`loadModule(`、`host-*` 等直观可读标识符，100% 兼容 Kettu Marketplace Tier-2 逐行静态安全扫描，且每次 `npm run build` 自动校验全字段确定性往返等价。
+   - `sanitizePromptExamplesForTier2Scanner()` 在不使用任何 `\u00xx` 混淆转义的前提下，将专家 `ROLE.md` 说明性代码块中的 `eval(`、`import(` / `import (`、`WebAssembly.`、`process.env`、`require(`、`node:*` 等片段幂等改写为 `safeEvalExpr(`、`imports (` / `importModule(`、`WasmRuntime.`、`appProcess.env`、`loadModule(`、`host-*` 等直观可读标识符，100% 兼容 Kettu Marketplace Tier-2 逐行静态安全扫描，且每次 `npm run build` 自动校验全字段确定性往返等价。
 
 ---
 

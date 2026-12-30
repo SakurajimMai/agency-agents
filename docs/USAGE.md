@@ -1,4 +1,4 @@
-# Agency Agents 使用手册与场景实战指南 (`USAGE.md` · `v0.1.1`)
+# Agency Agents 使用手册与场景实战指南 (`USAGE.md` · `v0.1.2`)
 
 本文档面向 Kettu 用户提供 **Agency Agents (`agency-agents`)** 插件的分步实战指南、多场景最佳实践与常见问题排查。
 

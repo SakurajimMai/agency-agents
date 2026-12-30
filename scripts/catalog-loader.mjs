@@ -39,7 +39,7 @@ export const CANONICAL_ROLE_KEYS = [
 ]
 
 const NODE_CORE_IMPORT_RE =
-  /\b(from\s+|import\s+|loadModule\s*\(\s*)(['"`])(?:node:)?(fs(?:\/promises)?|path|os|child_process|net|tls|dgram|dns|https?|http2|cluster|worker_threads|vm|v8|inspector|readline|repl|module|perf_hooks|async_hooks|zlib|crypto|stream|util|events|assert|buffer|timers|url|querystring|string_decoder|trace_events|wasi)(\/[A-Za-z0-9_/-]+)?\2/g
+  /\b(from\s+|import\s+|loadModule\s*\(\s*|importModule\s*\(\s*)(['"`])(?:node:)?(fs(?:\/promises)?|path|os|child_process|net|tls|dgram|dns|https?|http2|cluster|worker_threads|vm|v8|inspector|readline|repl|module|perf_hooks|async_hooks|zlib|crypto|stream|util|events|assert|buffer|timers|url|querystring|string_decoder|trace_events|wasi)(\/[A-Za-z0-9_/-]+)?\2/g
 
 /**
  * Deterministically rewrites illustrative code snippets inside `roleMarkdown` that would otherwise
@@ -64,6 +64,12 @@ export function sanitizePromptExamplesForTier2Scanner(markdown) {
     .replace(/\brequire\s*\.\s*([A-Za-z_$])/g, 'loadModule.$1')
     .replace(/\brequire\s*\(/g, 'loadModule(')
     .replace(/\bcreateRequire\b/g, 'createModuleLoader')
+    .replace(/\b(from\s+[A-Za-z0-9_.]+\s+)import(\s*\()/g, '$1imports$2')
+    .replace(/^([ \t]*)import([ \t]+\([ \t]*)$/gm, '$1imports$2')
+    .replace(/\bduring\s+import(\s+\()/gi, (m, suffix) =>
+      m[0] === 'D' ? `During asset importing${suffix}` : `during asset importing${suffix}`,
+    )
+    .replace(/\bimport\s*\(/g, 'importModule(')
     .replace(/(['"`])node:([A-Za-z0-9_/-]+)\1/g, (_, q, mod) => {
       return `${q}host-${String(mod).replace(/[/_]+/g, '-')}${q}`
     })

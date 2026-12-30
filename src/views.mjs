@@ -1,6 +1,8 @@
 // QuickJS-safe Kettu Views, Slots, Mentions, and Search Actions controller for Agency Agents.
 // Zero Node.js or Browser globals; strictly adheres to @kettuai/plugin-api v1.1.0 shapes and limits.
 
+/** @typedef {import('@kettuai/plugin-api').Kettu} KettuClient */
+
 const DIVISION_ICONS = {
   academic: 'file',
   design: 'sparkles',
@@ -581,7 +583,7 @@ function extractContextEnv(req) {
  *     bindRoleToBot: (roleId: string, botHandleOrId: string | null) => Promise<any>,
  *   },
  *   getSettings: () => any,
- *   kettu: import('@kettuai/plugin-api').Kettu,
+ *   kettu: KettuClient,
  * }} deps
  */
 export function createViewsController(deps) {

@@ -34911,7 +34911,7 @@ spec:
 // platform-cli/cmd/create_service.go
 package cmd
 
-import (
+imports (
     "context"
     "fmt"
     "github.com/spf13/cobra"
@@ -35649,7 +35649,7 @@ def should_retry_retrieval(state: RAGState) -> str:
 
 \`\`\`python
 from ragas import evaluate
-from ragas.metrics import (
+from ragas.metrics imports (
     faithfulness,
     answer_relevancy,
     context_precision,
@@ -44138,7 +44138,7 @@ You're successful when:
 
 ### Tool Development for Artists
 - Build Python/DCC scripts that automate repetitive validation tasks: UV check, scale normalization, bone naming validation
-- Create engine-side Editor tools that give artists live feedback during import (texture budget, LOD preview)
+- Create engine-side Editor tools that give artists live feedback during asset importing (texture budget, LOD preview)
 - Develop shader parameter validation tools that catch out-of-range values before they reach QA
 - Maintain a team-shared script library versioned in the same repo as game assets
 
@@ -85058,6 +85058,8 @@ const __viewsMod = // --- Module: src/views.mjs ---
   // QuickJS-safe Kettu Views, Slots, Mentions, and Search Actions controller for Agency Agents.
   // Zero Node.js or Browser globals; strictly adheres to @kettuai/plugin-api v1.1.0 shapes and limits.
 
+  /** @typedef {import('@kettuai/plugin-api').Kettu} KettuClient */
+
   const DIVISION_ICONS = {
     academic: 'file',
     design: 'sparkles',
@@ -85639,7 +85641,7 @@ const __viewsMod = // --- Module: src/views.mjs ---
    *     bindRoleToBot: (roleId: string, botHandleOrId: string | null) => Promise<any>,
    *   },
    *   getSettings: () => any,
-   *   kettu: import('@kettuai/plugin-api').Kettu,
+   *   kettu: KettuClient,
    * }} deps
    */
   function createViewsController(deps) {

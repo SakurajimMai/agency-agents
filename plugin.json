@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "agency-agents",
   "displayName": "Agency Agents",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "284 specialist roles auto-routed to Kettu Bots.",
   "license": "MIT",
   "homepage": "https://github.com/SakurajimMai/agency-agents",

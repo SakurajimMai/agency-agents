@@ -25,7 +25,7 @@ Use only calls, events and manifest fields that are there. Do not guess names.
 4. `check_plugin` gives the plugin's state and log, and with `view` or `action` what that answers. Fix what it reports and go on until each view and action does what it should.
 5. To publish, when the user asks: raise `version`, then `marketplace_check` and `marketplace_publish` with this folder.
 
-## Repository Build & Shipped Surface (`agency-agents` v0.1.1)
+## Repository Build & Shipped Surface (`agency-agents` v0.1.2)
 
 - **Do NOT run bare `npm install`**: `@kettuai/plugin-api` is injected locally into `node_modules/@kettuai/plugin-api/` by Kettu's `create_plugin` and is not published on the public npm registry.
 - **Zero Binary Archives**: `assets/icon.png` is the sole binary file in the repository. Do not commit `.gz`, `.zip`, or duplicate raw `data/catalog.json` files; the single canonical human-readable multi-line catalog lives between `// === BEGIN_EMBEDDED_CATALOG ===` and `// === END_EMBEDDED_CATALOG ===` inside `sh.kettu/main.js` and is loaded losslessly by `scripts/catalog-loader.mjs`.
@@ -33,7 +33,7 @@ Use only calls, events and manifest fields that are there. Do not guess names.
   1. `npm run build` (`node scripts/build.mjs`) deterministically compiles the multi-line catalog (loaded via `scripts/catalog-loader.mjs`) + `src/{router,bot-manager,views,runtime}.mjs` into a single human-readable, non-minified `sh.kettu/main.js` (`< 8 MB`, `avgLineLength < 60`, `maxLineLength <= 450`).
   2. `npm run check` (`tsc -p jsconfig.json`) typechecks `sh.kettu/main.js` against `@kettuai/plugin-api`.
   3. `node --test` (`npm test`) runs all 21 sandbox, readability, and router tests in `test/plugin.test.mjs` and `test/router.test.mjs`.
-- **Shipped Inventory (`v0.1.1`)**:
+- **Shipped Inventory (`v0.1.2`)**:
   - **Catalog**: 284 specialist roles across 18 divisions + 4 NEXUS team playbooks (`startup-mvp`, `enterprise-feature`, `marketing-campaign`, `incident-response`).
   - **Manifest (`plugin.json`)**: 7 permissions (`tools`, `bots.manage`, `workspace.read`, `sessions.summary`, `sessions.content`, `prompt.attach`, `projects.paths`), 2 events (`session.beforeSend`, `workspace.changed`), 7 settings, 5 agent tools (`route_task`, `provision_bot`, `dispatch_bot`, `list_roles`, `get_role`), 6 views (`hub`, `catalog-pane`, `role-detail`, `dispatch-form`, `plugin-status`, `tool-card`), 7 UI slots (including dual statusbar pills `agency-status` and `agency-route-toggle`), 1 `@` mention source (`role`), and 5 Search actions (`open-hub`, `open-pane`, `create-director-bot`, `sync-host-bots`, `toggle-session-routing`).
   - **Static Extensions**: 1 skill (`skills/agency-router/SKILL.md`), 3 slash commands (`/agency`, `/agency-team`, `/agency-hire`), and 1 session role (`sh.kettu/roles/agency-director.md`).

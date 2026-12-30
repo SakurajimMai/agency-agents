@@ -1,4 +1,4 @@
-# Agency Agents for Kettu · Agency 专家团队插件 (`v0.1.1`)
+# Agency Agents for Kettu · Agency 专家团队插件 (`v0.1.2`)
 
 > **18 大专业部门 · 284 位领域专家 AI 角色 · 4 套 NEXUS 实战团队剧本 · `< 5 ms` 本地双语意图路由 · 原生 Kettu Bot 派发**
 >

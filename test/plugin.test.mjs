@@ -7,6 +7,7 @@ import {
   BEGIN_EMBEDDED_CATALOG,
   END_EMBEDDED_CATALOG,
   loadCatalog,
+  sanitizePromptExamplesForTier2Scanner,
 } from '../scripts/catalog-loader.mjs'
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, '..')
@@ -1766,7 +1767,13 @@ test('regression guards: cold-start settings.changed/app.locale preserve storage
   )
 })
 
-test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avgLineLength < 60, maxLineLength <= 500, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
+test('Marketplace v0.1.2 readability & binary-free audit: zero .gz archives, avgLineLength < 60, maxLineLength <= 450, QuickJS executable purity, and lossless 284-role Markdown bundle', async () => {
+  // 0. Manifest & package version parity check
+  const pluginManifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8'))
+  const packageJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8'))
+  assert.equal(pluginManifest.version, '0.1.2')
+  assert.equal(packageJson.version, pluginManifest.version)
+
   // 1. Walk every non-ignored file in repository: assets/icon.png must be the ONLY binary file!
   const binaryFiles = []
   let totalFiles = 0
@@ -1823,8 +1830,8 @@ test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avg
     `Expected sh.kettu/main.js avgLineLength < 60, got ${avgLineLength.toFixed(2)}`,
   )
   assert.ok(
-    maxLineLength <= 500,
-    `Expected sh.kettu/main.js maxLineLength <= 500, got ${maxLineLength}`,
+    maxLineLength <= 450,
+    `Expected sh.kettu/main.js maxLineLength <= 450, got ${maxLineLength}`,
   )
   assert.equal(
     /\\u00(?:57ebAssembly|72equire|69mport|65xport|70rocess|42uffer|66etch)/.test(mainJsText),
@@ -1839,10 +1846,12 @@ test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avg
   assert.ok(startIdx > 0 && endIdx > startIdx, 'Missing embedded catalog delimiters in sh.kettu/main.js')
   const executableCode =
     mainJsText.slice(0, startIdx) + mainJsText.slice(endIdx + END_EMBEDDED_CATALOG.length)
+  const executableCodeNoJsDoc = executableCode.replace(/\/\*\*[\s\S]*?\*\//g, '')
 
   const forbiddenExecutablePatterns = [
     /\brequire\s*\(/,
     /^\s*import\s+/m,
+    /\bimport\s*\(/,
     /\bprocess\./,
     /\bBuffer\b/,
     /\bfetch\s*\(/,
@@ -1860,17 +1869,30 @@ test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avg
   ]
   for (const re of forbiddenExecutablePatterns) {
     assert.equal(
-      re.test(executableCode),
+      re.test(executableCodeNoJsDoc),
       false,
       `Forbidden non-QuickJS global matched in executable code: ${re}`,
     )
   }
 
   // 3b. Full-file Kettu Marketplace Tier-2 line-by-line static scanner check across ALL lines of sh.kettu/main.js
-  //     (including embedded ROLE_PROMPTS_BUNDLE illustrative Markdown snippets — zero eval, Function, WebAssembly.*,
-  //     process.*, require(*), Node host module imports, Buffer.*, or __dirname/__filename!)
+  //     (including embedded ROLE_PROMPTS_BUNDLE illustrative Markdown snippets — zero eval, dynamic import(*),
+  //     Function, WebAssembly.*, process.*, require(*), Node host module imports, Buffer.*, or __dirname/__filename!)
+  const catalogStartLine = mainJsText.slice(0, startIdx).split('\n').length - 1
+  const catalogEndLine = mainJsText.slice(0, endIdx).split('\n').length - 1
+
+  function stripAllowedJsDocTypeImport(rawLine) {
+    if (/^\s*\*\s*@(?:type|param|returns|typedef)\b/.test(rawLine)) {
+      return rawLine.replace(/import\('@kettuai\/plugin-api'\)/g, 'KettuPluginApi')
+    }
+    return rawLine.replace(/\/\*\*\s*@(?:type|typedef)\b[\s\S]*?\*\//g, (comment) =>
+      comment.replace(/import\('@kettuai\/plugin-api'\)/g, 'KettuPluginApi'),
+    )
+  }
+
   const tier2LinePatterns = [
     ['eval(', /\beval\s*\(/],
+    ['dynamic import(*)', /\bimport\s*\(/],
     ['Function(', /\bFunction\s*\(/],
     ['new Function', /\bnew\s+Function\b/],
     ['WebAssembly.*', /\bWebAssembly\s*[.[]|\bnew\s+WebAssembly\b/],
@@ -1879,7 +1901,7 @@ test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avg
     ['node:* specifier', /['"`]node:[A-Za-z0-9_/-]+['"`]/],
     [
       'Node host module import',
-      /\b(?:from\s+|import\s+|loadModule\s*\(\s*)['"`](?:node:)?(?:fs(?:\/promises)?|path|os|child_process|net|tls|dgram|dns|https?|http2|cluster|worker_threads|vm|v8|inspector|readline|repl|module|perf_hooks|async_hooks|zlib|crypto|stream|util|events|assert|buffer|timers|url|querystring|string_decoder|trace_events|wasi)(?:\/[A-Za-z0-9_/-]+)?['"`]/,
+      /\b(?:from\s+|import\s+|loadModule\s*\(\s*|importModule\s*\(\s*)['"`](?:node:)?(?:fs(?:\/promises)?|path|os|child_process|net|tls|dgram|dns|https?|http2|cluster|worker_threads|vm|v8|inspector|readline|repl|module|perf_hooks|async_hooks|zlib|crypto|stream|util|events|assert|buffer|timers|url|querystring|string_decoder|trace_events|wasi)(?:\/[A-Za-z0-9_/-]+)?['"`]/,
     ],
     ['Buffer.*', /\bBuffer\s*\.\s*[A-Za-z_$]|\bnew\s+Buffer\b/],
     ['__dirname/__filename', /\b__(?:dirname|filename)\b/],
@@ -1887,14 +1909,41 @@ test('Marketplace v0.1.1 readability & binary-free audit: zero .gz archives, avg
   ]
 
   for (let lineIdx = 0; lineIdx < mainJsLines.length; lineIdx++) {
-    const line = mainJsLines[lineIdx]
+    const rawLine = mainJsLines[lineIdx]
+    const isCatalogLine = lineIdx >= catalogStartLine && lineIdx <= catalogEndLine
     for (const [ruleName, re] of tier2LinePatterns) {
+      const candidateLine =
+        ruleName === 'dynamic import(*)' && !isCatalogLine
+          ? stripAllowedJsDocTypeImport(rawLine)
+          : rawLine
       assert.equal(
-        re.test(line),
+        re.test(candidateLine),
         false,
-        `Tier-2 static scanner pattern "${ruleName}" (${re}) matched sh.kettu/main.js:${lineIdx + 1}: ${line.trim().slice(0, 120)}`,
+        `Tier-2 static scanner pattern "${ruleName}" (${re}) matched sh.kettu/main.js:${lineIdx + 1}: ${rawLine.trim().slice(0, 120)}`,
       )
     }
+  }
+
+  // 3c. Verify idempotent Tier-2 dynamic-import sanitizer rules on Go, Python, prose, and JS dynamic import snippets
+  const dynamicImportSamples = [
+    ['package cmd\n\nimport (\n  "fmt"\n)', 'package cmd\n\nimports (\n  "fmt"\n)'],
+    [
+      'from ragas.metrics import (\n  faithfulness,\n)',
+      'from ragas.metrics imports (\n  faithfulness,\n)',
+    ],
+    [
+      'give artists live feedback during import (texture budget, LOD preview)',
+      'give artists live feedback during asset importing (texture budget, LOD preview)',
+    ],
+    ["const mod = await import('./lazy.js')", "const mod = await importModule('./lazy.js')"],
+    ["const fsMod = await import('fs/promises')", "const fsMod = await importModule('host-fs-promises')"],
+  ]
+  for (const [rawSnippet, expectedSanitized] of dynamicImportSamples) {
+    const once = sanitizePromptExamplesForTier2Scanner(rawSnippet)
+    const twice = sanitizePromptExamplesForTier2Scanner(once)
+    assert.equal(once, expectedSanitized)
+    assert.equal(twice, once, `Non-idempotent sanitization for: ${rawSnippet}`)
+    assert.equal(/\bimport\s*\(/.test(once), false)
   }
 
   // 4. Verify runtime get_role returns exact lossless roleMarkdown matching catalog-loader across boundary & complex roles
